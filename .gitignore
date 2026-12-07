@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+*.log
