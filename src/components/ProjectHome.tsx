@@ -40,6 +40,25 @@ function findNodeByPath(items: ProjectTreeItem[], relPath: string): ProjectTreeI
   return null;
 }
 
+function itemIcon(item: ProjectTreeItem) {
+  if (item.type === 'folder') return <Folder size={13} color="#94a3b8" />;
+  if (item.type === 'model') return <Boxes size={13} color="#a78bfa" />;
+  return <GitBranch size={13} color="#34d399" />;
+}
+
+function itemTypeLabel(item: ProjectTreeItem) {
+  if (item.type === 'folder') return 'Pasta';
+  if (item.type === 'model') return 'Arquitetura';
+  return 'Job de Treino';
+}
+
+function runStatusColor(status: RunRecord['status']) {
+  if (status === 'completed') return 'var(--success)';
+  if (status === 'failed') return 'var(--danger)';
+  if (status === 'running') return '#3b82f6';
+  return 'var(--warning)';
+}
+
 export function ProjectHome({
   project,
   tree,
@@ -65,7 +84,7 @@ export function ProjectHome({
     const firstWA = workAreas[0];
     return firstWA ? `${firstWA.relativePath}/jobs` : 'shared/models';
   });
-  const [columnSelection, setColumnSelection] = useState<string[]>([]);
+  const [selectedItemPath, setSelectedItemPath] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [jobViewFilter, setJobViewFilter] = useState<'all' | 'completed' | 'failed'>('all');
 
@@ -75,7 +94,7 @@ export function ProjectHome({
   } | null>(null);
   const [newName, setNewName] = useState('');
 
-  // If the tree changes (new/deleted folders), fall back to the first work area without an effect.
+  // Fall back to the first work area if the selected section no longer exists.
   const fallbackSectionPath = workAreas[0] ? `${workAreas[0].relativePath}/jobs` : 'shared/models';
   const sectionNode = useMemo(
     () => findNodeByPath(tree, selectedSectionPath),
@@ -87,47 +106,29 @@ export function ProjectHome({
     [sectionNode, tree, fallbackSectionPath],
   );
 
-  const millerColumns = useMemo(() => {
-    const cols: ProjectTreeItem[][] = [];
-    const rootItems = effectiveSectionNode?.children ?? [];
-    const filteredRoot = searchQuery.trim()
-      ? rootItems.filter((i) => i.name.toLowerCase().includes(searchQuery.toLowerCase()))
-      : rootItems;
-    cols.push(filteredRoot);
+  const filteredSectionItems = useMemo(() => {
+    const sectionItems = effectiveSectionNode?.children ?? [];
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return sectionItems;
+    return sectionItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(query) || item.relativePath.toLowerCase().includes(query),
+    );
+  }, [effectiveSectionNode, searchQuery]);
 
-    let currentItems = rootItems;
-    for (const selRel of columnSelection) {
-      const found = currentItems.find((i) => i.relativePath === selRel && i.type === 'folder');
-      if (found && found.children) {
-        cols.push(found.children);
-        currentItems = found.children;
-      } else {
-        break;
-      }
-    }
-    return cols;
-  }, [columnSelection, searchQuery, effectiveSectionNode]);
+  const selectedItem = useMemo(
+    () => (selectedItemPath ? findNodeByPath(tree, selectedItemPath) : null),
+    [selectedItemPath, tree],
+  );
+  const selectedFlowItem = selectedItem && selectedItem.type !== 'folder' ? selectedItem : null;
+  const selectedFolderItem = selectedItem?.type === 'folder' ? selectedItem : null;
 
-  const selectedFlowItem = useMemo(() => {
-    const lastSel = columnSelection[columnSelection.length - 1];
-    if (!lastSel) return null;
-    const node = findNodeByPath(tree, lastSel);
-    return node && node.type !== 'folder' ? node : null;
-  }, [columnSelection, tree]);
-
-  const activeFolderForCreate = useMemo(() => {
-    const lastSel = columnSelection[columnSelection.length - 1];
-    if (lastSel) {
-      const node = findNodeByPath(tree, lastSel);
-      if (node?.type === 'folder') return node.relativePath;
-    }
-    return effectiveSectionPath;
-  }, [columnSelection, effectiveSectionPath, tree]);
+  const activeFolderForCreate = selectedFolderItem?.relativePath ?? effectiveSectionPath;
 
   // The active work area drives where "Novo Modelo" and "Novo Job" create files.
   const activeWorkAreaPath = useMemo(() => {
-    const candidates = [columnSelection[columnSelection.length - 1], effectiveSectionPath].filter(
-      (p): p is string => Boolean(p),
+    const candidates = [selectedItemPath, effectiveSectionPath].filter((p): p is string =>
+      Boolean(p),
     );
     for (const candidate of candidates) {
       const parts = candidate.split('/');
@@ -135,7 +136,7 @@ export function ProjectHome({
       if (parts[0] === 'shared') return null;
     }
     return workAreas[0]?.relativePath ?? null;
-  }, [columnSelection, effectiveSectionPath, workAreas]);
+  }, [selectedItemPath, effectiveSectionPath, workAreas]);
 
   const modelParent = activeWorkAreaPath ? `${activeWorkAreaPath}/models` : 'shared/models';
   const trainingParent = activeWorkAreaPath
@@ -145,22 +146,20 @@ export function ProjectHome({
       : 'workareas';
 
   // Runs follow the selection: a single flow, a folder, or the current section.
-  const scopePath = useMemo(() => {
-    if (selectedFlowItem) return selectedFlowItem.relativePath;
-    const lastSelected = columnSelection[columnSelection.length - 1];
-    if (lastSelected) {
-      const node = findNodeByPath(tree, lastSelected);
-      if (node?.type === 'folder') return node.relativePath;
-    }
-    return effectiveSectionPath;
-  }, [columnSelection, selectedFlowItem, effectiveSectionPath, tree]);
-
+  const scopePath =
+    selectedFlowItem?.relativePath ?? selectedFolderItem?.relativePath ?? effectiveSectionPath;
   const scopedRuns = useMemo(() => {
     const prefix = `${scopePath}/`;
     return runs.filter(
       (r) => r.flowRelativePath === scopePath || r.flowRelativePath.startsWith(prefix),
     );
   }, [runs, scopePath]);
+
+  const selectedFlowRuns = useMemo(() => {
+    if (!selectedFlowItem) return [];
+    return runs.filter((r) => r.flowRelativePath === selectedFlowItem.relativePath);
+  }, [runs, selectedFlowItem]);
+  const lastRun = selectedFlowRuns[0] ?? null;
 
   const filteredRuns = useMemo(() => {
     return scopedRuns.filter((r) => {
@@ -169,6 +168,12 @@ export function ProjectHome({
       return true;
     });
   }, [jobViewFilter, scopedRuns]);
+
+  const handleSelectSection = (path: string) => {
+    setSelectedSectionPath(path);
+    setSelectedItemPath(null);
+    setSearchQuery('');
+  };
 
   const handleConfirmNew = () => {
     const trimmed = newName.trim();
@@ -241,10 +246,7 @@ export function ProjectHome({
             <div className="sidebar-title">Biblioteca Compartilhada</div>
             <div
               className={`tree-row ${effectiveSectionPath === 'shared/models' ? 'active' : ''}`}
-              onClick={() => {
-                setSelectedSectionPath('shared/models');
-                setColumnSelection([]);
-              }}
+              onClick={() => handleSelectSection('shared/models')}
             >
               <Layers size={13} color="#a78bfa" />
               <span>Model Library</span>
@@ -300,30 +302,21 @@ export function ProjectHome({
                     <div style={{ paddingLeft: 16 }}>
                       <div
                         className={`tree-row ${effectiveSectionPath === jobsPath ? 'active' : ''}`}
-                        onClick={() => {
-                          setSelectedSectionPath(jobsPath);
-                          setColumnSelection([]);
-                        }}
+                        onClick={() => handleSelectSection(jobsPath)}
                       >
                         <GitBranch size={13} color="#34d399" />
                         <span>Jobs (Treinos)</span>
                       </div>
                       <div
                         className={`tree-row ${effectiveSectionPath === modelsPath ? 'active' : ''}`}
-                        onClick={() => {
-                          setSelectedSectionPath(modelsPath);
-                          setColumnSelection([]);
-                        }}
+                        onClick={() => handleSelectSection(modelsPath)}
                       >
                         <Boxes size={13} color="#a78bfa" />
                         <span>Models (Arquiteturas)</span>
                       </div>
                       <div
                         className={`tree-row ${effectiveSectionPath === datasetsPath ? 'active' : ''}`}
-                        onClick={() => {
-                          setSelectedSectionPath(datasetsPath);
-                          setColumnSelection([]);
-                        }}
+                        onClick={() => handleSelectSection(datasetsPath)}
                       >
                         <Database size={13} color="#38bdf8" />
                         <span>Datasets</span>
@@ -361,7 +354,7 @@ export function ProjectHome({
           </div>
         </aside>
 
-        {/* Main Area: Top Miller Columns + Bottom Jobs/Runs Table */}
+        {/* Main Area: Master-detail on top, runs table on the bottom */}
         <main className="home-main">
           {newPrompt && (
             <div className="home-inline-prompt">
@@ -400,10 +393,11 @@ export function ProjectHome({
                 gap: 6,
                 fontSize: 12,
                 color: 'var(--muted)',
+                minWidth: 0,
               }}
             >
               <Folder size={13} />
-              <span>{effectiveSectionPath}</span>
+              <span className="home-path-label">{effectiveSectionPath}</span>
             </div>
             <div className="search-input-wrap">
               <Search size={13} color="var(--muted)" />
@@ -416,72 +410,193 @@ export function ProjectHome({
             </div>
           </div>
 
-          {/* Miller Columns Browser */}
-          <div className="miller-columns">
-            {[0, 1, 2].map((colIdx) => {
-              const items = millerColumns[colIdx] ?? [];
-              return (
-                <div key={colIdx} className="miller-col">
-                  {items.length === 0 && colIdx === 0 ? (
-                    <div style={{ padding: 14, fontSize: 12, color: 'var(--muted)' }}>
-                      Pasta vazia. Use os botões acima para criar um Modelo ou Job.
+          {/* Master-detail: item list + selected item detail */}
+          <div className="home-browser">
+            <section className="home-browser-list">
+              <div className="home-pane-header">
+                <span>Itens</span>
+                <span>{filteredSectionItems.length}</span>
+              </div>
+              <div className="home-list-scroll">
+                {filteredSectionItems.length === 0 ? (
+                  <p className="home-empty">
+                    Pasta vazia. Use os botões acima para criar um Modelo ou Job.
+                  </p>
+                ) : (
+                  filteredSectionItems.map((item) => {
+                    const isSelected = selectedItemPath === item.relativePath;
+                    return (
+                      <div
+                        key={item.relativePath}
+                        className={`home-item ${isSelected ? 'selected' : ''}`}
+                        onClick={() => setSelectedItemPath(item.relativePath)}
+                        onDoubleClick={() => {
+                          if (item.type === 'folder') {
+                            handleSelectSection(item.relativePath);
+                          } else {
+                            onOpenFlow(item.relativePath);
+                          }
+                        }}
+                        title={`${itemTypeLabel(item)} — ${item.relativePath}`}
+                      >
+                        <div className="home-item-main">
+                          {itemIcon(item)}
+                          <span className="home-item-name">{item.name}</span>
+                        </div>
+                        <span className="home-item-type">{itemTypeLabel(item)}</span>
+                        {item.type === 'folder' && <ChevronRight size={13} color="var(--muted)" />}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+
+            <section className="home-browser-detail">
+              <div className="home-pane-header">
+                <span>Detalhe</span>
+              </div>
+              <div className="home-detail-scroll">
+                {!selectedItem ? (
+                  <p className="home-empty">
+                    Selecione um item à esquerda para ver os detalhes e os runs.
+                  </p>
+                ) : selectedItem.type === 'folder' ? (
+                  <div className="home-detail">
+                    <div className="home-detail-title">
+                      <Folder size={16} color="#3b82f6" />
+                      <strong>{selectedItem.name}</strong>
                     </div>
-                  ) : (
-                    items.map((item) => {
-                      const isSel = columnSelection[colIdx] === item.relativePath;
-                      return (
-                        <div
-                          key={item.relativePath}
-                          className={`miller-item ${isSel ? 'selected' : ''}`}
-                          onClick={() => {
-                            const next = columnSelection.slice(0, colIdx);
-                            next[colIdx] = item.relativePath;
-                            setColumnSelection(next);
-                          }}
-                          onDoubleClick={() => {
-                            if (item.type !== 'folder') {
-                              onOpenFlow(item.relativePath);
-                            }
-                          }}
-                        >
+                    <div className="home-detail-sub">Pasta</div>
+                    <div className="home-detail-path">{selectedItem.relativePath}</div>
+
+                    <div className="home-detail-actions">
+                      <button
+                        className="btn"
+                        onClick={() => handleSelectSection(selectedItem.relativePath)}
+                      >
+                        <Folder size={13} />
+                        Abrir Pasta
+                      </button>
+                      <button
+                        className="btn"
+                        onClick={() =>
+                          setNewPrompt({ mode: 'folder', parentRel: selectedItem.relativePath })
+                        }
+                      >
+                        <FolderPlus size={13} />
+                        Nova Subpasta
+                      </button>
+                    </div>
+
+                    <div className="home-detail-kv">
+                      <div>
+                        <span>Itens</span>
+                        <strong>{selectedItem.children?.length ?? 0}</strong>
+                      </div>
+                      <div>
+                        <span>Runs abaixo desta pasta</span>
+                        <strong>{scopedRuns.length}</strong>
+                      </div>
+                    </div>
+
+                    {(selectedItem.children?.length ?? 0) > 0 && (
+                      <div className="home-detail-list">
+                        {selectedItem.children!.map((child) => (
                           <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 7,
-                              overflow: 'hidden',
+                            key={child.relativePath}
+                            className="home-detail-list-item"
+                            onClick={() => setSelectedItemPath(child.relativePath)}
+                            onDoubleClick={() => {
+                              if (child.type === 'folder') {
+                                handleSelectSection(child.relativePath);
+                              } else {
+                                onOpenFlow(child.relativePath);
+                              }
                             }}
                           >
-                            {item.type === 'folder' ? (
-                              <Folder size={13} color="#94a3b8" />
-                            ) : item.type === 'model' ? (
-                              <Boxes size={13} color="#a78bfa" />
-                            ) : (
-                              <GitBranch size={13} color="#34d399" />
-                            )}
-                            <span
-                              style={{
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {item.name}
-                            </span>
+                            {itemIcon(child)}
+                            <span>{child.name}</span>
+                            <span className="home-item-type">{itemTypeLabel(child)}</span>
                           </div>
-                          {item.type === 'folder' && (
-                            <ChevronRight size={13} color="var(--muted)" />
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              );
-            })}
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="home-detail">
+                    <div className="home-detail-title">
+                      {selectedItem.type === 'model' ? (
+                        <Boxes size={16} color="#a78bfa" />
+                      ) : (
+                        <GitBranch size={16} color="#34d399" />
+                      )}
+                      <strong>{selectedItem.name}</strong>
+                    </div>
+                    <div className="home-detail-sub">{itemTypeLabel(selectedItem)}</div>
+                    <div className="home-detail-path">{selectedItem.relativePath}</div>
+
+                    <div className="home-detail-actions">
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => onOpenFlow(selectedItem.relativePath)}
+                      >
+                        <Play size={13} />
+                        Abrir no Editor
+                      </button>
+                      {lastRun?.bestCheckpointPath && (
+                        <button
+                          className="btn"
+                          onClick={() => onExportCheckpoint(lastRun.bestCheckpointPath!)}
+                        >
+                          <Download size={13} />
+                          Exportar best.pt
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="home-detail-kv">
+                      <div>
+                        <span>Runs</span>
+                        <strong>{selectedFlowRuns.length}</strong>
+                      </div>
+                      <div>
+                        <span>Último status</span>
+                        <strong
+                          style={{ color: lastRun ? runStatusColor(lastRun.status) : undefined }}
+                        >
+                          {lastRun ? lastRun.status : '—'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Acurácia (Val)</span>
+                        <strong>
+                          {lastRun?.finalAccuracy != null
+                            ? `${(lastRun.finalAccuracy * 100).toFixed(1)}%`
+                            : '—'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Loss (Val)</span>
+                        <strong>
+                          {lastRun?.finalLoss != null ? lastRun.finalLoss.toFixed(4) : '—'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {selectedItem.type === 'model' && (
+                      <p className="home-empty" style={{ padding: 0, marginTop: 12 }}>
+                        Arquiteturas reutilizáveis não executam sozinhas; conecte esta referência em
+                        um Job de Treino.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
           </div>
 
-          {/* Bottom Table: Jobs / Runs Status */}
+          {/* Bottom Table: runs for the selected flow/folder/section */}
           <div className="runs-table-wrap">
             <div className="runs-scope-bar">
               <span>
@@ -526,10 +641,7 @@ export function ProjectHome({
                         <span className="status-pill">
                           <span
                             className="status-dot"
-                            style={{
-                              background:
-                                r.status === 'completed' ? 'var(--success)' : 'var(--warning)',
-                            }}
+                            style={{ background: runStatusColor(r.status) }}
                           />
                           {r.status}
                         </span>

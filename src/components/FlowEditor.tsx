@@ -203,8 +203,10 @@ export function FlowEditor({
   > | null>(null);
   const [catalogTab, setCatalogTab] = useState<'modules' | 'models'>('modules');
   const [filterText, setFilterText] = useState('');
+  const [enabledByPath, setEnabledByPath] = useState<Record<string, boolean>>({});
 
   const activeTab = tabs.find((t) => t.relativePath === activeTabPath) ?? tabs[0];
+  const enabled = enabledByPath[activeTabPath] ?? true;
 
   useEffect(() => {
     if (!flowInstance) return;
@@ -213,10 +215,14 @@ export function FlowEditor({
     );
     return () => cancelAnimationFrame(frame);
   }, [activeTabPath, flowInstance]);
+
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId],
   );
+
+  const trainerNode = useMemo(() => nodes.find((n) => n.data.kind === 'trainer') ?? null, [nodes]);
+  const trainer = trainerNode?.data.kind === 'trainer' ? trainerNode.data : null;
 
   const visibleCatalog = useMemo(() => {
     const allowedForKind =
@@ -428,6 +434,7 @@ export function FlowEditor({
             onInit={setFlowInstance}
             fitView
             fitViewOptions={{ padding: 0.2 }}
+            minZoom={0.2}
             colorMode="dark"
           >
             <Background gap={18} size={1} color="#1e293b" />
@@ -441,45 +448,152 @@ export function FlowEditor({
         </main>
 
         <aside className="sidebar-right">
-          <NodeInspector
-            node={selectedNode}
-            availableModels={availableModels}
-            onChange={onUpdateNodeData}
-            onDelete={(id) => {
-              onDeleteNode(id);
-              if (selectedNodeId === id) setSelectedNodeId(null);
-            }}
-          />
+          <div className="flow-level-section">
+            <label className="toggle-row">
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={(e) =>
+                  setEnabledByPath((prev) => ({ ...prev, [activeTabPath]: e.target.checked }))
+                }
+              />
+              <span>Enabled</span>
+            </label>
 
-          <div className="node-docs-section">
-            <div
-              className="sidebar-title"
-              style={{ display: 'flex', alignItems: 'center', gap: 5 }}
-            >
-              <BookOpen size={12} />
-              Guia do Nó
+            <div className="sidebar-title" style={{ marginBottom: 8 }}>
+              Flow Level Parameters
             </div>
-            {selectedDoc ? (
-              <div style={{ fontSize: 12, lineHeight: 1.45 }}>
-                <strong style={{ display: 'block', marginBottom: 4 }}>{selectedDoc.title}</strong>
-                <p style={{ margin: '0 0 6px 0', color: 'var(--muted)' }}>{selectedDoc.summary}</p>
-                <div className="shape-badge">{selectedDoc.shapeTip}</div>
+            <div className="flow-level-grid">
+              <div>
+                <span>Fluxo</span>
+                <strong>{activeTab?.doc.name ?? '—'}</strong>
               </div>
-            ) : (
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
-                Selecione um nó no canvas para ver os parâmetros e a documentação técnica PyTorch.
-              </p>
+              <div>
+                <span>Tipo</span>
+                <strong>{activeTab?.doc.kind === 'model' ? 'Arquitetura' : 'Treino'}</strong>
+              </div>
+              <div>
+                <span>Nós</span>
+                <strong>{nodes.length}</strong>
+              </div>
+              <div>
+                <span>Conexões</span>
+                <strong>{edges.length}</strong>
+              </div>
+            </div>
+
+            {trainer ? (
+              <button
+                className="btn"
+                style={{ width: '100%', justifyContent: 'space-between', marginTop: 8 }}
+                onClick={() => setSelectedNodeId(trainerNode!.id)}
+                title="Selecionar o nó Trainer no canvas"
+              >
+                <span>Trainer</span>
+                <span style={{ fontSize: 10, color: 'var(--muted)' }}>
+                  {trainer.epochs} ép. · bs {trainer.batchSize} · {trainer.optimizer}
+                </span>
+              </button>
+            ) : activeTab?.doc.kind === 'training' ? (
+              <p className="flow-level-note">Sem nó Trainer: adicione um para configurar o job.</p>
+            ) : null}
+          </div>
+
+          <div className="sidebar-right-scroll">
+            <NodeInspector
+              node={selectedNode}
+              availableModels={availableModels}
+              onChange={onUpdateNodeData}
+              onDelete={(id) => {
+                onDeleteNode(id);
+                if (selectedNodeId === id) setSelectedNodeId(null);
+              }}
+            />
+
+            <div className="node-docs-section">
+              <div
+                className="sidebar-title"
+                style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+              >
+                <BookOpen size={12} />
+                Guia do Nó
+              </div>
+              {selectedDoc ? (
+                <div style={{ fontSize: 12, lineHeight: 1.45 }}>
+                  <strong style={{ display: 'block', marginBottom: 4 }}>{selectedDoc.title}</strong>
+                  <p style={{ margin: '0 0 6px 0', color: 'var(--muted)' }}>
+                    {selectedDoc.summary}
+                  </p>
+                  <div className="shape-badge">{selectedDoc.shapeTip}</div>
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                  Selecione um nó no canvas para ver os parâmetros e a documentação técnica PyTorch.
+                </p>
+              )}
+            </div>
+
+            {activeTab?.doc.kind === 'training' && (
+              <details className="training-collapsible">
+                <summary>Treinamento &amp; Métricas</summary>
+                <TrainingPanel
+                  isTraining={isTraining}
+                  epochs={epochs}
+                  logs={logs}
+                  exportedModelPath={exportedModelPath}
+                  onExportModel={onExportModel}
+                />
+              </details>
             )}
           </div>
 
           {activeTab?.doc.kind === 'training' && (
-            <TrainingPanel
-              isTraining={isTraining}
-              epochs={epochs}
-              logs={logs}
-              exportedModelPath={exportedModelPath}
-              onExportModel={onExportModel}
-            />
+            <div className="job-options-section">
+              <div className="sidebar-title" style={{ marginBottom: 8 }}>
+                Job Options
+              </div>
+              {trainer ? (
+                <div className="flow-level-grid" style={{ marginBottom: 10 }}>
+                  <div>
+                    <span>Épocas</span>
+                    <strong>{trainer.epochs}</strong>
+                  </div>
+                  <div>
+                    <span>Batch</span>
+                    <strong>{trainer.batchSize}</strong>
+                  </div>
+                  <div>
+                    <span>LR</span>
+                    <strong>{trainer.learningRate}</strong>
+                  </div>
+                  <div>
+                    <span>Device</span>
+                    <strong>{trainer.device}</strong>
+                  </div>
+                </div>
+              ) : null}
+              {!isTraining ? (
+                <button
+                  className="btn btn-primary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={onStartTraining}
+                  disabled={!enabled}
+                  title={enabled ? 'Submeter este job para treino' : 'Fluxo desabilitado'}
+                >
+                  <Play size={13} />
+                  Submeter
+                </button>
+              ) : (
+                <button
+                  className="btn btn-danger"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={onStopTraining}
+                >
+                  <Square size={13} />
+                  Parar Treinamento
+                </button>
+              )}
+            </div>
           )}
         </aside>
       </div>
