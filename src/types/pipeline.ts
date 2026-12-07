@@ -245,10 +245,7 @@ export interface TrainingErrorEvent {
 }
 
 export type TrainingEvent =
-  | TrainingEpochEvent
-  | TrainingLogEvent
-  | TrainingDoneEvent
-  | TrainingErrorEvent;
+  TrainingEpochEvent | TrainingLogEvent | TrainingDoneEvent | TrainingErrorEvent;
 
 export interface PythonStatus {
   available: boolean;

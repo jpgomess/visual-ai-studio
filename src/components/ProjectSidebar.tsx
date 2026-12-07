@@ -204,16 +204,18 @@ export function ProjectSidebar({
           <span className="sidebar-title" style={{ margin: 0 }}>
             Runs Salvos ({runs.length})
           </span>
-          <button className="btn" style={{ padding: '3px 7px', fontSize: 11 }} onClick={onOpenRunsModal}>
+          <button
+            className="btn"
+            style={{ padding: '3px 7px', fontSize: 11 }}
+            onClick={onOpenRunsModal}
+          >
             <History size={12} />
             Comparar / Avaliar
           </button>
         </div>
 
         {runs.length === 0 ? (
-          <div style={{ fontSize: 11, color: 'var(--muted)' }}>
-            Nenhuma execução salva ainda.
-          </div>
+          <div style={{ fontSize: 11, color: 'var(--muted)' }}>Nenhuma execução salva ainda.</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {runs.slice(0, 5).map((r) => (
@@ -223,7 +225,9 @@ export function ProjectSidebar({
                 onClick={onOpenRunsModal}
                 style={{ justifyContent: 'space-between' }}
               >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span
+                  style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                >
                   {r.flowName}
                 </span>
                 <span style={{ fontSize: 10, color: 'var(--success)' }}>

@@ -9,10 +9,18 @@ interface NodeInspectorProps {
   onDelete: (id: string) => void;
 }
 
-const ACTIVATIONS: ActivationType[] = ['relu', 'gelu', 'silu', 'sigmoid', 'tanh', 'softmax', 'none'];
+const ACTIVATIONS: ActivationType[] = [
+  'relu',
+  'gelu',
+  'silu',
+  'sigmoid',
+  'tanh',
+  'softmax',
+  'none',
+];
 
 export function collectModelsFromTree(
-  items: ProjectTreeItem[]
+  items: ProjectTreeItem[],
 ): Array<{ name: string; relativePath: string }> {
   const res: Array<{ name: string; relativePath: string }> = [];
   for (const item of items) {
@@ -25,12 +33,7 @@ export function collectModelsFromTree(
   return res;
 }
 
-export function NodeInspector({
-  node,
-  availableModels,
-  onChange,
-  onDelete,
-}: NodeInspectorProps) {
+export function NodeInspector({ node, availableModels, onChange, onDelete }: NodeInspectorProps) {
   if (!node) {
     return (
       <div className="inspector-section">
@@ -50,7 +53,9 @@ export function NodeInspector({
   };
 
   const handleSelectImageFolder = async () => {
-    const filePath = await window.electronAPI?.selectFolder('Selecionar Pasta de Imagens (ImageFolder)');
+    const filePath = await window.electronAPI?.selectFolder(
+      'Selecionar Pasta de Imagens (ImageFolder)',
+    );
     if (filePath) onChange(node.id, { filePath, sourceType: 'images' });
   };
 
@@ -537,9 +542,7 @@ export function NodeInspector({
               min={0}
               max={50}
               value={data.earlyStoppingPatience}
-              onChange={(e) =>
-                onChange(node.id, { earlyStoppingPatience: Number(e.target.value) })
-              }
+              onChange={(e) => onChange(node.id, { earlyStoppingPatience: Number(e.target.value) })}
             />
           </div>
         </>

@@ -21,7 +21,7 @@ export function formatShape(shape: number[] | null): string {
 
 export function inferFlowShapes(
   nodes: FlowNode[],
-  edges: FlowEdge[]
+  edges: FlowEdge[],
 ): Record<string, NodeShapeInfo> {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const incoming = new Map<string, string[]>();
@@ -67,7 +67,10 @@ export function inferFlowShapes(
         outShape = parseShapeText(d.shapeText);
         break;
       case 'dataset':
-        outShape = d.sourceType === 'images' ? [3, d.imageSize || 64, d.imageSize || 64] : [d.numFeatures || 8];
+        outShape =
+          d.sourceType === 'images'
+            ? [3, d.imageSize || 64, d.imageSize || 64]
+            : [d.numFeatures || 8];
         break;
       case 'preprocess':
         outShape = inShape;
@@ -134,7 +137,7 @@ export function inferFlowShapes(
         if (predShapes.length >= 2) {
           const first = predShapes[0];
           const mismatch = predShapes.some(
-            (s) => s.length !== first.length || s.some((v, i) => v !== first[i])
+            (s) => s.length !== first.length || s.some((v, i) => v !== first[i]),
           );
           if (mismatch) {
             error = `Add requer shapes iguais: ${predShapes.map(formatShape).join(' vs ')}`;
