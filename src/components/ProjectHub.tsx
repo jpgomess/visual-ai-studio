@@ -47,7 +47,8 @@ export function ProjectHub({ onOpenProject, onEnterDemoMode }: ProjectHubProps) 
           <div>
             <h1 style={{ margin: 0, fontSize: 22 }}>Visual AI Studio</h1>
             <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
-              Ambiente visual para arquiteturas de redes neurais, pipelines de treino e experimentos.
+              Ambiente visual para arquiteturas de redes neurais, pipelines de treino e
+              experimentos.
             </p>
           </div>
         </div>
@@ -139,7 +140,9 @@ export function ProjectHub({ onOpenProject, onEnterDemoMode }: ProjectHubProps) 
               >
                 <div>
                   <strong style={{ fontSize: 14 }}>{proj.name}</strong>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{proj.path}</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                    {proj.path}
+                  </div>
                 </div>
                 <span style={{ fontSize: 11, color: 'var(--muted)' }}>
                   {new Date(proj.lastOpenedAt).toLocaleDateString()}

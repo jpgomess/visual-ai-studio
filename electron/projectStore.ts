@@ -138,30 +138,36 @@ export function createDefaultFlowDocument(name: string, kind: FlowKind): FlowDoc
   };
 }
 
+function ensureWorkAreaScaffold(projectPath: string, workAreaName: string) {
+  const waRoot = path.join(projectPath, 'workareas', workAreaName);
+  fs.mkdirSync(path.join(waRoot, 'models'), { recursive: true });
+  fs.mkdirSync(path.join(waRoot, 'jobs'), { recursive: true });
+  fs.mkdirSync(path.join(waRoot, 'datasets'), { recursive: true });
+}
+
 export function createProject(parentDir: string, name: string): ProjectEntry {
   const safeName = name.trim() || 'NovoProjetoAI';
   const projectPath = path.join(parentDir, safeName);
-  fs.mkdirSync(path.join(projectPath, 'models'), { recursive: true });
-  fs.mkdirSync(path.join(projectPath, 'pipelines'), { recursive: true });
+  fs.mkdirSync(path.join(projectPath, 'shared', 'models'), { recursive: true });
   fs.mkdirSync(path.join(projectPath, 'runs'), { recursive: true });
+  ensureWorkAreaScaffold(projectPath, 'Experimentos_Base');
 
   fs.writeFileSync(
     path.join(projectPath, 'project.vai.json'),
     JSON.stringify({ name: safeName, createdAt: new Date().toISOString() }, null, 2),
-    'utf-8'
+    'utf-8',
   );
 
-  // Cria uma arquitetura exemplo + um pipeline exemplo que a importa
   const modelDoc = createDefaultFlowDocument('MLP_Base', 'model');
   fs.writeFileSync(
-    path.join(projectPath, 'models', 'MLP_Base.model.vai.json'),
+    path.join(projectPath, 'workareas', 'Experimentos_Base', 'models', 'MLP_Base.model.vai.json'),
     JSON.stringify(modelDoc, null, 2),
-    'utf-8'
+    'utf-8',
   );
 
   const trainDoc: FlowDocument = {
     id: `flow-${Date.now() + 1}`,
-    name: 'Experimento_Inicial',
+    name: 'Treino_Inicial',
     kind: 'training',
     updatedAt: new Date().toISOString(),
     nodes: [
@@ -189,7 +195,7 @@ export function createProject(parentDir: string, name: string): ProjectEntry {
         data: {
           kind: 'model_ref',
           label: 'Modelo: MLP_Base',
-          modelRelativePath: 'models/MLP_Base.model.vai.json',
+          modelRelativePath: 'workareas/Experimentos_Base/models/MLP_Base.model.vai.json',
           modelName: 'MLP_Base',
         },
       },
@@ -217,9 +223,15 @@ export function createProject(parentDir: string, name: string): ProjectEntry {
     ],
   };
   fs.writeFileSync(
-    path.join(projectPath, 'pipelines', 'Experimento_Inicial.train.vai.json'),
+    path.join(
+      projectPath,
+      'workareas',
+      'Experimentos_Base',
+      'jobs',
+      'Treino_Inicial.train.vai.json',
+    ),
     JSON.stringify(trainDoc, null, 2),
-    'utf-8'
+    'utf-8',
   );
 
   touchRecentProject(safeName, projectPath);
@@ -240,13 +252,13 @@ export function openProject(projectPath: string): {
       // ignore
     }
   } else {
-    fs.mkdirSync(path.join(projectPath, 'models'), { recursive: true });
-    fs.mkdirSync(path.join(projectPath, 'pipelines'), { recursive: true });
+    fs.mkdirSync(path.join(projectPath, 'shared', 'models'), { recursive: true });
     fs.mkdirSync(path.join(projectPath, 'runs'), { recursive: true });
+    ensureWorkAreaScaffold(projectPath, 'Experimentos_Base');
     fs.writeFileSync(
       metaFile,
       JSON.stringify({ name, createdAt: new Date().toISOString() }, null, 2),
-      'utf-8'
+      'utf-8',
     );
   }
   touchRecentProject(name, projectPath);
@@ -297,9 +309,17 @@ export function scanProjectTree(projectPath: string, currentRel = ''): ProjectTr
   });
 }
 
-export function createFolder(projectPath: string, parentRel: string, folderName: string): ProjectTreeItem[] {
+export function createFolder(
+  projectPath: string,
+  parentRel: string,
+  folderName: string,
+): ProjectTreeItem[] {
   const target = path.join(projectPath, parentRel, folderName.trim());
   fs.mkdirSync(target, { recursive: true });
+  // Se estiver criando uma workarea sob 'workareas', cria subpastas models/jobs/datasets
+  if (parentRel === 'workareas') {
+    ensureWorkAreaScaffold(projectPath, folderName.trim());
+  }
   return scanProjectTree(projectPath);
 }
 
@@ -307,7 +327,7 @@ export function createFlow(
   projectPath: string,
   parentRel: string,
   name: string,
-  kind: FlowKind
+  kind: FlowKind,
 ): { relativePath: string; doc: FlowDocument; tree: ProjectTreeItem[] } {
   const cleanName = name.trim().replace(/[<>:"/\\|?*]/g, '_') || 'NovoFluxo';
   const ext = kind === 'model' ? '.model.vai.json' : '.train.vai.json';

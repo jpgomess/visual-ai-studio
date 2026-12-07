@@ -104,12 +104,18 @@ export function TrainingPanel({
       </div>
 
       <div>
-        <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Acurácia por Época</div>
+        <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+          Acurácia por Época
+        </div>
         <MiniChart values={epochs.map((e) => e.valAccuracy)} color="#10b981" maxVal={1} />
       </div>
 
       {exportedModelPath && !isTraining && (
-        <button className="btn btn-success" onClick={onExportModel} style={{ width: '100%', justifyContent: 'center' }}>
+        <button
+          className="btn btn-success"
+          onClick={onExportModel}
+          style={{ width: '100%', justifyContent: 'center' }}
+        >
           <Download size={14} />
           Exportar Modelo (.pt)
         </button>

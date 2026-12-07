@@ -156,30 +156,32 @@ ipcMain.handle('dialog:savePython', async (_event, defaultName: string, content:
 // Project & Flow Persistence
 ipcMain.handle('project:recent', () => getRecentProjects());
 ipcMain.handle('project:create', (_e, parentDir: string, name: string) =>
-  createProject(parentDir, name)
+  createProject(parentDir, name),
 );
 ipcMain.handle('project:open', (_e, projectPath: string) => openProject(projectPath));
 ipcMain.handle('project:createFolder', (_e, projectPath: string, parentRel: string, name: string) =>
-  createFolder(projectPath, parentRel, name)
+  createFolder(projectPath, parentRel, name),
 );
 ipcMain.handle(
   'project:createFlow',
   (_e, projectPath: string, parentRel: string, name: string, kind: FlowKind) =>
-    createFlow(projectPath, parentRel, name, kind)
+    createFlow(projectPath, parentRel, name, kind),
 );
 ipcMain.handle('project:readFlow', (_e, projectPath: string, relativePath: string) =>
-  readFlow(projectPath, relativePath)
+  readFlow(projectPath, relativePath),
 );
-ipcMain.handle('project:saveFlow', (_e, projectPath: string, relativePath: string, doc: FlowDocument) =>
-  saveFlow(projectPath, relativePath, doc)
+ipcMain.handle(
+  'project:saveFlow',
+  (_e, projectPath: string, relativePath: string, doc: FlowDocument) =>
+    saveFlow(projectPath, relativePath, doc),
 );
 
 // Runs Persistence
 ipcMain.handle('runs:list', (_e, projectPath: string, flowRel?: string) =>
-  listRuns(projectPath, flowRel)
+  listRuns(projectPath, flowRel),
 );
 ipcMain.handle('runs:save', (_e, projectPath: string, run: RunRecord) =>
-  saveRunRecord(projectPath, run)
+  saveRunRecord(projectPath, run),
 );
 
 function stopActiveTraining() {
@@ -270,15 +272,15 @@ ipcMain.handle('training:start', async (_event, spec: PipelineSpec) => {
     const loss = Math.max(0.04, Number((0.95 * Math.exp(-2.6 * progress) + noise).toFixed(4)));
     const valLoss = Math.max(
       0.06,
-      Number((1.02 * Math.exp(-2.3 * progress) + noise * 1.2).toFixed(4))
+      Number((1.02 * Math.exp(-2.3 * progress) + noise * 1.2).toFixed(4)),
     );
     const accuracy = Math.min(
       0.99,
-      Number((0.45 + 0.52 * (1 - Math.exp(-3.0 * progress)) + noise * 0.5).toFixed(4))
+      Number((0.45 + 0.52 * (1 - Math.exp(-3.0 * progress)) + noise * 0.5).toFixed(4)),
     );
     const valAccuracy = Math.min(
       0.98,
-      Number((0.42 + 0.51 * (1 - Math.exp(-2.7 * progress)) + noise * 0.6).toFixed(4))
+      Number((0.42 + 0.51 * (1 - Math.exp(-2.7 * progress)) + noise * 0.6).toFixed(4)),
     );
 
     sendTrainingEvent({
@@ -350,8 +352,8 @@ ipcMain.handle(
           } catch {
             resolve({ predictions: [], message: stdout || 'Erro ao interpretar saída.' });
           }
-        }
+        },
       );
     });
-  }
+  },
 );

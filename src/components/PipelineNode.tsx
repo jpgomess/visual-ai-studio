@@ -127,10 +127,7 @@ export function PipelineNode({ data, selected }: NodeProps) {
       }`}
     >
       {showTarget && <Handle type="target" position={Position.Left} />}
-      <div
-        className="pipeline-node-header"
-        style={{ background: HEADER_COLORS[nodeData.kind] }}
-      >
+      <div className="pipeline-node-header" style={{ background: HEADER_COLORS[nodeData.kind] }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <NodeIcon kind={nodeData.kind} />
           <span>{nodeData.label}</span>
@@ -140,12 +137,8 @@ export function PipelineNode({ data, selected }: NodeProps) {
         {getSummaryLines(nodeData).map((line, i) => (
           <div key={i}>{line}</div>
         ))}
-        {nodeData._shapeLabel && (
-          <span className="shape-badge">{nodeData._shapeLabel}</span>
-        )}
-        {nodeData._shapeError && (
-          <div className="shape-error">{nodeData._shapeError}</div>
-        )}
+        {nodeData._shapeLabel && <span className="shape-badge">{nodeData._shapeLabel}</span>}
+        {nodeData._shapeError && <div className="shape-error">{nodeData._shapeError}</div>}
       </div>
       {showSource && <Handle type="source" position={Position.Right} />}
     </div>

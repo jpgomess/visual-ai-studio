@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ReactFlow,
-  Background,
-  Controls,
-  MiniMap,
   addEdge,
   useEdgesState,
   useNodesState,
@@ -11,24 +7,11 @@ import {
   type Edge,
   type Node,
 } from '@xyflow/react';
-import {
-  Boxes,
-  BrainCircuit,
-  Code2,
-  FolderKanban,
-  GitBranch,
-  History,
-  Play,
-  Save,
-  Square,
-  X,
-} from 'lucide-react';
-import { NodeInspector, collectModelsFromTree } from './components/NodeInspector';
-import { PipelineNode } from './components/PipelineNode';
+import { FlowEditor, type EditorTab } from './components/FlowEditor';
+import { collectModelsFromTree } from './components/NodeInspector';
+import { ProjectHome } from './components/ProjectHome';
 import { ProjectHub } from './components/ProjectHub';
-import { ProjectSidebar } from './components/ProjectSidebar';
 import { RunsModal } from './components/RunsModal';
-import { TrainingPanel } from './components/TrainingPanel';
 import type {
   FlowDocument,
   FlowKind,
@@ -43,15 +26,10 @@ import type {
 import { generatePyTorchCode } from './utils/pytorchCodegen';
 import { inferFlowShapes } from './utils/shapeInference';
 
-const nodeTypes = { pipeline: PipelineNode };
-
-interface OpenTab {
-  relativePath: string;
-  doc: FlowDocument;
-  dirty: boolean;
-}
-
-function createDefaultNodeData(kind: NodeKind): PipelineNodeData {
+function createDefaultNodeData(
+  kind: NodeKind,
+  presetModel?: { name: string; relativePath: string },
+): PipelineNodeData {
   switch (kind) {
     case 'input':
       return { kind: 'input', label: 'Input', shapeText: '8' };
@@ -104,9 +82,9 @@ function createDefaultNodeData(kind: NodeKind): PipelineNodeData {
     case 'model_ref':
       return {
         kind: 'model_ref',
-        label: 'Modelo Referenciado',
-        modelRelativePath: '',
-        modelName: '',
+        label: presetModel ? `Modelo: ${presetModel.name}` : 'Modelo Referenciado',
+        modelRelativePath: presetModel?.relativePath ?? '',
+        modelName: presetModel?.name ?? '',
       };
     case 'trainer':
       return {
@@ -124,9 +102,40 @@ function createDefaultNodeData(kind: NodeKind): PipelineNodeData {
   }
 }
 
+const DEMO_MODEL: FlowDocument = {
+  id: 'demo-model',
+  name: 'MLP_Base',
+  kind: 'model',
+  updatedAt: new Date().toISOString(),
+  nodes: [
+    {
+      id: 'm-in',
+      type: 'pipeline',
+      position: { x: 60, y: 180 },
+      data: createDefaultNodeData('input'),
+    },
+    {
+      id: 'm-d1',
+      type: 'pipeline',
+      position: { x: 320, y: 180 },
+      data: createDefaultNodeData('dense'),
+    },
+    {
+      id: 'm-out',
+      type: 'pipeline',
+      position: { x: 580, y: 180 },
+      data: createDefaultNodeData('output'),
+    },
+  ],
+  edges: [
+    { id: 'me1', source: 'm-in', target: 'm-d1', animated: true },
+    { id: 'me2', source: 'm-d1', target: 'm-out', animated: true },
+  ],
+};
+
 const DEMO_FLOW: FlowDocument = {
   id: 'demo-flow',
-  name: 'Demo_Pipeline',
+  name: 'Treino_Inicial',
   kind: 'training',
   updatedAt: new Date().toISOString(),
   nodes: [
@@ -165,14 +174,14 @@ const DEMO_FLOW: FlowDocument = {
 export default function App() {
   const [project, setProject] = useState<ProjectEntry | null>(null);
   const [tree, setTree] = useState<ProjectTreeItem[]>([]);
-  const [tabs, setTabs] = useState<OpenTab[]>([]);
+  const [viewMode, setViewMode] = useState<'home' | 'editor'>('home');
+  const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activeTabPath, setActiveTabPath] = useState<string | null>(null);
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [showRunsModal, setShowRunsModal] = useState(false);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<PipelineNodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   const [pythonStatus, setPythonStatus] = useState<PythonStatus | null>(null);
   const [isTraining, setIsTraining] = useState(false);
@@ -193,7 +202,7 @@ export default function App() {
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.relativePath === activeTabPath) ?? null,
-    [tabs, activeTabPath]
+    [tabs, activeTabPath],
   );
 
   const availableModels = useMemo(() => collectModelsFromTree(tree), [tree]);
@@ -258,11 +267,10 @@ export default function App() {
   }, [project]);
 
   const syncCanvasFromTab = useCallback(
-    (tab: OpenTab | null) => {
+    (tab: EditorTab | null) => {
       if (!tab) {
         setNodes([]);
         setEdges([]);
-        setSelectedNodeId(null);
         return;
       }
       setNodes(
@@ -271,7 +279,7 @@ export default function App() {
           type: 'pipeline',
           position: n.position,
           data: n.data,
-        }))
+        })),
       );
       setEdges(
         tab.doc.edges.map((e) => ({
@@ -279,29 +287,39 @@ export default function App() {
           source: e.source,
           target: e.target,
           animated: e.animated ?? true,
-        }))
+        })),
       );
-      setSelectedNodeId(null);
     },
-    [setEdges, setNodes]
+    [setEdges, setNodes],
   );
 
-  const openFlowInTab = useCallback(
+  const openFlowInEditor = useCallback(
     async (relativePath: string) => {
       const existing = tabs.find((t) => t.relativePath === relativePath);
       if (existing) {
         setActiveTabPath(relativePath);
         syncCanvasFromTab(existing);
+        setViewMode('editor');
         return;
       }
-      if (!project || !window.electronAPI) return;
+      if (!project) return;
+      if (!window.electronAPI) {
+        const doc = relativePath.endsWith('.model.vai.json') ? DEMO_MODEL : DEMO_FLOW;
+        const tab: EditorTab = { relativePath, doc };
+        setTabs((prev) => [...prev, tab]);
+        setActiveTabPath(relativePath);
+        syncCanvasFromTab(tab);
+        setViewMode('editor');
+        return;
+      }
       const doc = await window.electronAPI.readFlow(project.path, relativePath);
-      const newTab: OpenTab = { relativePath, doc, dirty: false };
+      const newTab: EditorTab = { relativePath, doc };
       setTabs((prev) => [...prev, newTab]);
       setActiveTabPath(relativePath);
       syncCanvasFromTab(newTab);
+      setViewMode('editor');
     },
-    [project, syncCanvasFromTab, tabs]
+    [project, syncCanvasFromTab, tabs],
   );
 
   const handleOpenProject = async (projectPath: string) => {
@@ -311,28 +329,9 @@ export default function App() {
     setTree(res.tree);
     setTabs([]);
     setActiveTabPath(null);
+    setViewMode('home');
     const runList = await window.electronAPI.listRuns(projectPath);
     setRuns(runList);
-
-    // Abre o primeiro fluxo encontrado automaticamente
-    const findFirstFlow = (items: ProjectTreeItem[]): string | null => {
-      for (const it of items) {
-        if (it.type === 'training' || it.type === 'model') return it.relativePath;
-        if (it.children) {
-          const found = findFirstFlow(it.children);
-          if (found) return found;
-        }
-      }
-      return null;
-    };
-    const first = findFirstFlow(res.tree);
-    if (first) {
-      const doc = await window.electronAPI.readFlow(projectPath, first);
-      const tab: OpenTab = { relativePath: first, doc, dirty: false };
-      setTabs([tab]);
-      setActiveTabPath(first);
-      syncCanvasFromTab(tab);
-    }
   };
 
   const handleEnterDemoMode = () => {
@@ -342,16 +341,58 @@ export default function App() {
       lastOpenedAt: new Date().toISOString(),
     });
     setTree([
-      { name: 'Demo_Pipeline', relativePath: 'pipelines/Demo.train.vai.json', type: 'training' },
+      {
+        name: 'workareas',
+        relativePath: 'workareas',
+        type: 'folder',
+        children: [
+          {
+            name: 'Experimentos_Base',
+            relativePath: 'workareas/Experimentos_Base',
+            type: 'folder',
+            children: [
+              {
+                name: 'models',
+                relativePath: 'workareas/Experimentos_Base/models',
+                type: 'folder',
+                children: [
+                  {
+                    name: 'MLP_Base',
+                    relativePath: 'workareas/Experimentos_Base/models/MLP_Base.model.vai.json',
+                    type: 'model',
+                  },
+                ],
+              },
+              {
+                name: 'jobs',
+                relativePath: 'workareas/Experimentos_Base/jobs',
+                type: 'folder',
+                children: [
+                  {
+                    name: 'Treino_Inicial',
+                    relativePath: 'workareas/Experimentos_Base/jobs/Treino_Inicial.train.vai.json',
+                    type: 'training',
+                  },
+                ],
+              },
+              {
+                name: 'datasets',
+                relativePath: 'workareas/Experimentos_Base/datasets',
+                type: 'folder',
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'shared',
+        relativePath: 'shared',
+        type: 'folder',
+        children: [{ name: 'models', relativePath: 'shared/models', type: 'folder', children: [] }],
+      },
     ]);
-    const tab: OpenTab = {
-      relativePath: 'pipelines/Demo.train.vai.json',
-      doc: DEMO_FLOW,
-      dirty: false,
-    };
-    setTabs([tab]);
-    setActiveTabPath(tab.relativePath);
-    syncCanvasFromTab(tab);
+    setViewMode('home');
   };
 
   const saveActiveTab = useCallback(async () => {
@@ -376,9 +417,7 @@ export default function App() {
       await window.electronAPI.saveFlow(project.path, activeTab.relativePath, updatedDoc);
     }
     setTabs((prev) =>
-      prev.map((t) =>
-        t.relativePath === activeTab.relativePath ? { ...t, doc: updatedDoc, dirty: false } : t
-      )
+      prev.map((t) => (t.relativePath === activeTab.relativePath ? { ...t, doc: updatedDoc } : t)),
     );
   }, [activeTab, edges, nodes, project]);
 
@@ -386,10 +425,11 @@ export default function App() {
     if (!project || !window.electronAPI) return;
     const res = await window.electronAPI.createFlow(project.path, parentRel, name, kind);
     setTree(res.tree);
-    const tab: OpenTab = { relativePath: res.relativePath, doc: res.doc, dirty: false };
+    const tab: EditorTab = { relativePath: res.relativePath, doc: res.doc };
     setTabs((prev) => [...prev, tab]);
     setActiveTabPath(res.relativePath);
     syncCanvasFromTab(tab);
+    setViewMode('editor');
   };
 
   const handleCreateFolder = async (parentRel: string, name: string) => {
@@ -401,21 +441,23 @@ export default function App() {
   const closeTab = (relPath: string) => {
     const remaining = tabs.filter((t) => t.relativePath !== relPath);
     setTabs(remaining);
-    if (activeTabPath === relPath) {
-      const next = remaining[remaining.length - 1] ?? null;
-      setActiveTabPath(next?.relativePath ?? null);
+    if (remaining.length === 0) {
+      setActiveTabPath(null);
+      setViewMode('home');
+    } else if (activeTabPath === relPath) {
+      const next = remaining[remaining.length - 1];
+      setActiveTabPath(next.relativePath);
       syncCanvasFromTab(next);
     }
   };
 
-  // Shape inference em tempo real
   const shapeInfo = useMemo(
     () =>
       inferFlowShapes(
         nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
-        edges.map((e) => ({ id: e.id, source: e.source, target: e.target }))
+        edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
       ),
-    [nodes, edges]
+    [nodes, edges],
   );
 
   const decoratedNodes = useMemo(
@@ -428,44 +470,36 @@ export default function App() {
           _shapeError: shapeInfo[n.id]?.error,
         },
       })),
-    [nodes, shapeInfo]
-  );
-
-  const selectedNode = useMemo(
-    () => nodes.find((n) => n.id === selectedNodeId) ?? null,
-    [nodes, selectedNodeId]
+    [nodes, shapeInfo],
   );
 
   const onConnect = useCallback(
-    (connection: Connection) =>
-      setEdges((eds) => addEdge({ ...connection, animated: true }, eds)),
-    [setEdges]
+    (connection: Connection) => setEdges((eds) => addEdge({ ...connection, animated: true }, eds)),
+    [setEdges],
   );
 
-  const addNode = (kind: NodeKind) => {
+  const addNode = (kind: NodeKind, presetModel?: { name: string; relativePath: string }) => {
     const id = `n-${kind}-${Date.now()}`;
     const newNode: Node<PipelineNodeData> = {
       id,
       type: 'pipeline',
       position: { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 },
-      data: createDefaultNodeData(kind),
+      data: createDefaultNodeData(kind, presetModel),
     };
     setNodes((nds) => [...nds, newNode]);
-    setSelectedNodeId(id);
   };
 
   const updateNodeData = (id: string, patch: Partial<PipelineNodeData>) => {
     setNodes((nds) =>
       nds.map((n) =>
-        n.id === id ? { ...n, data: { ...n.data, ...patch } as PipelineNodeData } : n
-      )
+        n.id === id ? { ...n, data: { ...n.data, ...patch } as PipelineNodeData } : n,
+      ),
     );
   };
 
   const deleteNode = (id: string) => {
     setNodes((nds) => nds.filter((n) => n.id !== id));
     setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
-    if (selectedNodeId === id) setSelectedNodeId(null);
   };
 
   const resolveModelsForFlow = useCallback(async (): Promise<Record<string, FlowDocument>> => {
@@ -558,217 +592,63 @@ export default function App() {
   }, [activeTab, edges, nodes]);
 
   if (!project) {
-    return (
-      <ProjectHub
-        onOpenProject={handleOpenProject}
-        onEnterDemoMode={handleEnterDemoMode}
-      />
-    );
+    return <ProjectHub onOpenProject={handleOpenProject} onEnterDemoMode={handleEnterDemoMode} />;
   }
 
-  const paletteKinds: Array<{ kind: NodeKind; label: string }> =
-    activeTab?.doc.kind === 'model'
-      ? [
-          { kind: 'input', label: 'Input' },
-          { kind: 'dense', label: 'Dense' },
-          { kind: 'conv2d', label: 'Conv2D' },
-          { kind: 'batchnorm', label: 'BatchNorm' },
-          { kind: 'dropout', label: 'Dropout' },
-          { kind: 'flatten', label: 'Flatten' },
-          { kind: 'add', label: 'Add (Skip)' },
-          { kind: 'concat', label: 'Concat' },
-          { kind: 'output', label: 'Output' },
-        ]
-      : [
-          { kind: 'dataset', label: 'Dataset' },
-          { kind: 'preprocess', label: 'Preprocess' },
-          { kind: 'model_ref', label: 'Modelo Ref' },
-          { kind: 'dense', label: 'Dense' },
-          { kind: 'conv2d', label: 'Conv2D' },
-          { kind: 'batchnorm', label: 'BatchNorm' },
-          { kind: 'flatten', label: 'Flatten' },
-          { kind: 'output', label: 'Output' },
-          { kind: 'trainer', label: 'Trainer' },
-        ];
-
   return (
-    <div className="studio-layout">
-      <header className="topbar">
-        <div className="topbar-brand">
-          <button
-            className="btn"
-            style={{ padding: '4px 8px' }}
-            onClick={() => setProject(null)}
-            title="Voltar ao Hub de Projetos"
-          >
-            <FolderKanban size={14} />
-            Projetos
-          </button>
-          <BrainCircuit size={18} color="#3b82f6" />
-          <span>{project.name}</span>
-          {pythonStatus && (
-            <span className="status-pill" title={pythonStatus.message}>
-              <span
-                className="status-dot"
-                style={{
-                  background: pythonStatus.hasTorch ? 'var(--success)' : 'var(--warning)',
-                }}
-              />
-              {pythonStatus.hasTorch ? 'PyTorch Ativo' : 'Modo Simulação'}
-            </span>
-          )}
-        </div>
-
-        <div className="topbar-actions">
-          <button className="btn" onClick={saveActiveTab} disabled={!activeTab}>
-            <Save size={13} />
-            Salvar
-          </button>
-          <button className="btn" onClick={handleExportPy} disabled={!activeTab}>
-            <Code2 size={13} />
-            Exportar .py
-          </button>
-          <button className="btn" onClick={() => setShowRunsModal(true)}>
-            <History size={13} />
-            Runs & Inferência
-          </button>
-          {activeTab?.doc.kind === 'training' &&
-            (!isTraining ? (
-              <button className="btn btn-primary" onClick={handleStartTraining}>
-                <Play size={13} />
-                Treinar
-              </button>
-            ) : (
-              <button className="btn btn-danger" onClick={handleStopTraining}>
-                <Square size={13} />
-                Parar
-              </button>
-            ))}
-        </div>
-      </header>
-
-      <div className="tabs-bar">
-        {tabs.map((t) => (
-          <div
-            key={t.relativePath}
-            className={`tab-item ${t.relativePath === activeTabPath ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTabPath(t.relativePath);
-              syncCanvasFromTab(t);
-            }}
-          >
-            {t.doc.kind === 'model' ? (
-              <Boxes size={12} color="#a78bfa" />
-            ) : (
-              <GitBranch size={12} color="#34d399" />
-            )}
-            <span>{t.doc.name}</span>
-            <span
-              className="tab-close"
-              onClick={(e) => {
-                e.stopPropagation();
-                closeTab(t.relativePath);
-              }}
-            >
-              <X size={12} />
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <div className="workspace">
-        <ProjectSidebar
-          projectName={project.name}
+    <>
+      {viewMode === 'home' || !activeTabPath ? (
+        <ProjectHome
+          project={project}
           tree={tree}
-          activeFlowPath={activeTabPath}
           runs={runs}
-          onSelectFlow={openFlowInTab}
+          onBackToWelcome={() => setProject(null)}
+          onOpenFlow={openFlowInEditor}
           onCreateFlow={handleCreateFlow}
           onCreateFolder={handleCreateFolder}
           onOpenRunsModal={() => setShowRunsModal(true)}
+          onExportCheckpoint={(ckpt) => window.electronAPI?.saveModelFile(ckpt)}
         />
-
-        <main className="canvas-wrap">
-          {!activeTab ? (
-            <div
-              style={{
-                height: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--muted)',
-                fontSize: 14,
-              }}
-            >
-              Selecione ou crie um fluxo na barra lateral para começar.
-            </div>
-          ) : (
-            <ReactFlow
-              nodes={decoratedNodes}
-              edges={edges}
-              nodeTypes={nodeTypes}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onConnect={onConnect}
-              onNodeClick={(_e, node) => setSelectedNodeId(node.id)}
-              onNodeDoubleClick={(_e, node) => {
-                if (node.data.kind === 'model_ref' && node.data.modelRelativePath) {
-                  openFlowInTab(node.data.modelRelativePath);
-                }
-              }}
-              onPaneClick={() => setSelectedNodeId(null)}
-              fitView
-              colorMode="dark"
-            >
-              <Background gap={18} size={1} color="#1e293b" />
-              <Controls />
-              <MiniMap
-                nodeColor="#3b82f6"
-                maskColor="rgba(11, 15, 23, 0.75)"
-                style={{ background: '#121826', border: '1px solid #263147' }}
-              />
-            </ReactFlow>
-          )}
-        </main>
-
-        <aside className="sidebar-right">
-          {activeTab && (
-            <div className="sidebar-section" style={{ maxHeight: 155 }}>
-              <div className="sidebar-title">
-                Adicionar Nó ({activeTab.doc.kind === 'model' ? 'Arquitetura' : 'Treinamento'})
-              </div>
-              <div className="palette-grid">
-                {paletteKinds.map((item) => (
-                  <button
-                    key={item.kind}
-                    className="palette-chip"
-                    onClick={() => addNode(item.kind)}
-                  >
-                    + {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <NodeInspector
-            node={selectedNode}
-            availableModels={availableModels}
-            onChange={updateNodeData}
-            onDelete={deleteNode}
-          />
-
-          <TrainingPanel
-            isTraining={isTraining}
-            epochs={epochs}
-            logs={logs}
-            exportedModelPath={exportedModelPath}
-            onExportModel={() => {
-              if (exportedModelPath) window.electronAPI?.saveModelFile(exportedModelPath);
-            }}
-          />
-        </aside>
-      </div>
+      ) : (
+        <FlowEditor
+          projectName={project.name}
+          tabs={tabs}
+          activeTabPath={activeTabPath}
+          nodes={decoratedNodes}
+          edges={edges}
+          availableModels={availableModels}
+          pythonStatus={pythonStatus}
+          isTraining={isTraining}
+          epochs={epochs}
+          logs={logs}
+          exportedModelPath={exportedModelPath}
+          onBackToHome={async () => {
+            await saveActiveTab();
+            setViewMode('home');
+          }}
+          onSelectTab={(rel) => {
+            const tab = tabs.find((t) => t.relativePath === rel) ?? null;
+            setActiveTabPath(rel);
+            syncCanvasFromTab(tab);
+          }}
+          onCloseTab={closeTab}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
+          onAddNode={addNode}
+          onUpdateNodeData={updateNodeData}
+          onDeleteNode={deleteNode}
+          onOpenModelRef={openFlowInEditor}
+          onSave={saveActiveTab}
+          onExportPy={handleExportPy}
+          onOpenRunsModal={() => setShowRunsModal(true)}
+          onStartTraining={handleStartTraining}
+          onStopTraining={handleStopTraining}
+          onExportModel={() => {
+            if (exportedModelPath) window.electronAPI?.saveModelFile(exportedModelPath);
+          }}
+        />
+      )}
 
       {showRunsModal && (
         <RunsModal
@@ -779,6 +659,6 @@ export default function App() {
           onExportCheckpoint={(ckpt) => window.electronAPI?.saveModelFile(ckpt)}
         />
       )}
-    </div>
+    </>
   );
 }

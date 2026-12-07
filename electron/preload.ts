@@ -26,13 +26,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('project:create', parentDir, name),
   openProject: (projectPath: string): Promise<{ project: ProjectEntry; tree: ProjectTreeItem[] }> =>
     ipcRenderer.invoke('project:open', projectPath),
-  createFolder: (projectPath: string, parentRel: string, folderName: string): Promise<ProjectTreeItem[]> =>
+  createFolder: (
+    projectPath: string,
+    parentRel: string,
+    folderName: string,
+  ): Promise<ProjectTreeItem[]> =>
     ipcRenderer.invoke('project:createFolder', projectPath, parentRel, folderName),
   createFlow: (
     projectPath: string,
     parentRel: string,
     name: string,
-    kind: FlowKind
+    kind: FlowKind,
   ): Promise<{ relativePath: string; doc: FlowDocument; tree: ProjectTreeItem[] }> =>
     ipcRenderer.invoke('project:createFlow', projectPath, parentRel, name, kind),
   readFlow: (projectPath: string, relativePath: string): Promise<FlowDocument> =>
@@ -45,13 +49,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveRun: (projectPath: string, run: RunRecord): Promise<void> =>
     ipcRenderer.invoke('runs:save', projectPath, run),
 
-  startTraining: (spec: PipelineSpec): Promise<void> =>
-    ipcRenderer.invoke('training:start', spec),
+  startTraining: (spec: PipelineSpec): Promise<void> => ipcRenderer.invoke('training:start', spec),
   stopTraining: (): Promise<void> => ipcRenderer.invoke('training:stop'),
-  runInference: (
-    checkpointPath: string,
-    sampleCsvOrFeatures: string
-  ): Promise<InferenceResult> =>
+  runInference: (checkpointPath: string, sampleCsvOrFeatures: string): Promise<InferenceResult> =>
     ipcRenderer.invoke('inference:run', checkpointPath, sampleCsvOrFeatures),
   onTrainingEvent: (callback: (event: TrainingEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: TrainingEvent) => callback(data);

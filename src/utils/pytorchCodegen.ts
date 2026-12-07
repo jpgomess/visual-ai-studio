@@ -52,7 +52,7 @@ function topoSort(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
 
 export function generatePyTorchCode(
   flow: FlowDocument,
-  resolvedModels: Record<string, FlowDocument> = {}
+  resolvedModels: Record<string, FlowDocument> = {},
 ): string {
   const ordered = topoSort(flow.nodes, flow.edges);
   const incoming = new Map<string, string[]>();
@@ -105,30 +105,34 @@ export function generatePyTorchCode(
     } else if (d.sourceType === 'csv') {
       lines.push(`    # Dataset CSV: ${d.filePath || '<arquivo.csv>'} (alvo: ${d.targetColumn})`);
     }
-    lines.push(`    x = torch.randn(400, ${d.sourceType === 'images' ? `3, ${d.imageSize}, ${d.imageSize}` : d.numFeatures})`);
+    lines.push(
+      `    x = torch.randn(400, ${d.sourceType === 'images' ? `3, ${d.imageSize}, ${d.imageSize}` : d.numFeatures})`,
+    );
     lines.push(
       d.taskType === 'classification'
         ? `    y = torch.randint(0, ${d.numClasses}, (400,))`
-        : '    y = torch.randn(400, 1)'
+        : '    y = torch.randn(400, 1)',
     );
     lines.push('    ds = TensorDataset(x, y)');
     lines.push(`    train_len = int(len(ds) * ${d.trainSplit})`);
     lines.push('    train_ds, val_ds = random_split(ds, [train_len, len(ds) - train_len])');
   }
 
-  const batchSize = trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.batchSize : 32;
-  const lr = trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.learningRate : 0.001;
+  const batchSize =
+    trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.batchSize : 32;
+  const lr =
+    trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.learningRate : 0.001;
   const epochs = trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.epochs : 20;
-  const opt = trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.optimizer : 'adam';
-  const loss = trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.loss : 'cross_entropy';
+  const opt =
+    trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.optimizer : 'adam';
+  const loss =
+    trainerNode && trainerNode.data.kind === 'trainer' ? trainerNode.data.loss : 'cross_entropy';
 
   lines.push(`    train_loader = DataLoader(train_ds, batch_size=${batchSize}, shuffle=True)`);
   lines.push(
-    `    optimizer = torch.optim.${opt === 'adamw' ? 'AdamW' : opt === 'sgd' ? 'SGD' : 'Adam'}(model.parameters(), lr=${lr})`
+    `    optimizer = torch.optim.${opt === 'adamw' ? 'AdamW' : opt === 'sgd' ? 'SGD' : 'Adam'}(model.parameters(), lr=${lr})`,
   );
-  lines.push(
-    `    criterion = ${loss === 'mse' ? 'nn.MSELoss()' : 'nn.CrossEntropyLoss()'}`
-  );
+  lines.push(`    criterion = ${loss === 'mse' ? 'nn.MSELoss()' : 'nn.CrossEntropyLoss()'}`);
   lines.push('');
   lines.push(`    for epoch in range(1, ${epochs} + 1):`);
   lines.push('        model.train()');
@@ -150,7 +154,7 @@ function emitDagModule(
   className: string,
   nodes: FlowNode[],
   edges: FlowEdge[],
-  modelClassNames: Map<string, string> = new Map()
+  modelClassNames: Map<string, string> = new Map(),
 ): string[] {
   const ordered = topoSort(nodes, edges);
   const incoming = new Map<string, string[]>();
@@ -185,7 +189,10 @@ function emitDagModule(
     }
 
     if (d.kind === 'concat') {
-      const expr = preds.length > 1 ? `torch.cat([${preds.map(varName).join(', ')}], dim=${d.dim ?? 1})` : inVar;
+      const expr =
+        preds.length > 1
+          ? `torch.cat([${preds.map(varName).join(', ')}], dim=${d.dim ?? 1})`
+          : inVar;
       fwdLines.push(`        ${outVar} = ${expr}`);
       lastVar = outVar;
       continue;
@@ -207,7 +214,7 @@ function emitDagModule(
       if (d.dropout > 0) seqItems.push(`nn.Dropout(${d.dropout})`);
     } else if (d.kind === 'conv2d') {
       seqItems.push(
-        `nn.LazyConv2d(${d.filters}, kernel_size=${d.kernelSize}, stride=${d.stride ?? 1}, padding=${d.padding ?? 1})`
+        `nn.LazyConv2d(${d.filters}, kernel_size=${d.kernelSize}, stride=${d.stride ?? 1}, padding=${d.padding ?? 1})`,
       );
       const act = activationExpr(d.activation);
       if (act) seqItems.push(act);

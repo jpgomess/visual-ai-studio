@@ -21,13 +21,19 @@ declare global {
 
       getRecentProjects: () => Promise<ProjectEntry[]>;
       createProject: (parentDir: string, name: string) => Promise<ProjectEntry>;
-      openProject: (projectPath: string) => Promise<{ project: ProjectEntry; tree: ProjectTreeItem[] }>;
-      createFolder: (projectPath: string, parentRel: string, folderName: string) => Promise<ProjectTreeItem[]>;
+      openProject: (
+        projectPath: string,
+      ) => Promise<{ project: ProjectEntry; tree: ProjectTreeItem[] }>;
+      createFolder: (
+        projectPath: string,
+        parentRel: string,
+        folderName: string,
+      ) => Promise<ProjectTreeItem[]>;
       createFlow: (
         projectPath: string,
         parentRel: string,
         name: string,
-        kind: FlowKind
+        kind: FlowKind,
       ) => Promise<{ relativePath: string; doc: FlowDocument; tree: ProjectTreeItem[] }>;
       readFlow: (projectPath: string, relativePath: string) => Promise<FlowDocument>;
       saveFlow: (projectPath: string, relativePath: string, doc: FlowDocument) => Promise<void>;

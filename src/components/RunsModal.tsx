@@ -10,13 +10,7 @@ interface RunsModalProps {
   onExportCheckpoint: (checkpointPath: string) => void;
 }
 
-function CompareChart({
-  runs,
-  metric,
-}: {
-  runs: RunRecord[];
-  metric: 'valLoss' | 'valAccuracy';
-}) {
+function CompareChart({ runs, metric }: { runs: RunRecord[]; metric: 'valLoss' | 'valAccuracy' }) {
   const colors = ['#3b82f6', '#10b981', '#f59e0b'];
   const width = 400;
   const height = 130;
@@ -86,16 +80,14 @@ export function RunsModal({
   onExportCheckpoint,
 }: RunsModalProps) {
   const [tab, setTab] = useState<'compare' | 'infer' | 'code'>('compare');
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    runs.slice(0, 2).map((r) => r.id)
-  );
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => runs.slice(0, 2).map((r) => r.id));
   const [inferRunId, setInferRunId] = useState<string>(runs[0]?.id ?? '');
   const [sampleInput, setSampleInput] = useState('0.5, -0.2, 1.1, 0.0, 0.3, -0.8, 0.4, 0.9');
   const [inferResult, setInferResult] = useState<InferenceResult | null>(null);
 
   const toggleRun = (id: string) => {
     setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev.slice(-1), id]
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev.slice(-1), id],
     );
   };
 
@@ -220,10 +212,7 @@ export function RunsModal({
             <>
               <div className="field">
                 <label>Selecionar Run / Checkpoint</label>
-                <select
-                  value={inferRun?.id ?? ''}
-                  onChange={(e) => setInferRunId(e.target.value)}
-                >
+                <select value={inferRun?.id ?? ''} onChange={(e) => setInferRunId(e.target.value)}>
                   {runs.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.flowName} — {new Date(r.createdAt).toLocaleString()} (Acc:{' '}
@@ -233,7 +222,9 @@ export function RunsModal({
                 </select>
               </div>
               <div className="field">
-                <label>Amostras de Entrada (1 amostra por linha, valores separados por vírgula)</label>
+                <label>
+                  Amostras de Entrada (1 amostra por linha, valores separados por vírgula)
+                </label>
                 <textarea
                   rows={4}
                   value={sampleInput}
@@ -279,7 +270,9 @@ export function RunsModal({
 
           {tab === 'code' && (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
                 <span style={{ fontSize: 12, color: 'var(--muted)' }}>
                   Código PyTorch equivalente ao fluxo ativo
                 </span>
