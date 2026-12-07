@@ -75,15 +75,21 @@ export function ProjectHome({
   } | null>(null);
   const [newName, setNewName] = useState('');
 
-  // Garante que a seção selecionada existe ou faz fallback
+  // If the tree changes (new/deleted folders), fall back to the first work area without an effect.
+  const fallbackSectionPath = workAreas[0] ? `${workAreas[0].relativePath}/jobs` : 'shared/models';
   const sectionNode = useMemo(
     () => findNodeByPath(tree, selectedSectionPath),
     [tree, selectedSectionPath],
   );
+  const effectiveSectionPath = sectionNode ? selectedSectionPath : fallbackSectionPath;
+  const effectiveSectionNode = useMemo(
+    () => sectionNode ?? findNodeByPath(tree, fallbackSectionPath),
+    [sectionNode, tree, fallbackSectionPath],
+  );
 
   const millerColumns = useMemo(() => {
     const cols: ProjectTreeItem[][] = [];
-    const rootItems = sectionNode?.children ?? [];
+    const rootItems = effectiveSectionNode?.children ?? [];
     const filteredRoot = searchQuery.trim()
       ? rootItems.filter((i) => i.name.toLowerCase().includes(searchQuery.toLowerCase()))
       : rootItems;
@@ -100,7 +106,7 @@ export function ProjectHome({
       }
     }
     return cols;
-  }, [columnSelection, searchQuery, sectionNode]);
+  }, [columnSelection, searchQuery, effectiveSectionNode]);
 
   const selectedFlowItem = useMemo(() => {
     const lastSel = columnSelection[columnSelection.length - 1];
@@ -115,16 +121,54 @@ export function ProjectHome({
       const node = findNodeByPath(tree, lastSel);
       if (node?.type === 'folder') return node.relativePath;
     }
-    return selectedSectionPath;
-  }, [columnSelection, selectedSectionPath, tree]);
+    return effectiveSectionPath;
+  }, [columnSelection, effectiveSectionPath, tree]);
+
+  // The active work area drives where "Novo Modelo" and "Novo Job" create files.
+  const activeWorkAreaPath = useMemo(() => {
+    const candidates = [columnSelection[columnSelection.length - 1], effectiveSectionPath].filter(
+      (p): p is string => Boolean(p),
+    );
+    for (const candidate of candidates) {
+      const parts = candidate.split('/');
+      if (parts[0] === 'workareas' && parts.length >= 2) return `${parts[0]}/${parts[1]}`;
+      if (parts[0] === 'shared') return null;
+    }
+    return workAreas[0]?.relativePath ?? null;
+  }, [columnSelection, effectiveSectionPath, workAreas]);
+
+  const modelParent = activeWorkAreaPath ? `${activeWorkAreaPath}/models` : 'shared/models';
+  const trainingParent = activeWorkAreaPath
+    ? `${activeWorkAreaPath}/jobs`
+    : workAreas[0]
+      ? `${workAreas[0].relativePath}/jobs`
+      : 'workareas';
+
+  // Runs follow the selection: a single flow, a folder, or the current section.
+  const scopePath = useMemo(() => {
+    if (selectedFlowItem) return selectedFlowItem.relativePath;
+    const lastSelected = columnSelection[columnSelection.length - 1];
+    if (lastSelected) {
+      const node = findNodeByPath(tree, lastSelected);
+      if (node?.type === 'folder') return node.relativePath;
+    }
+    return effectiveSectionPath;
+  }, [columnSelection, selectedFlowItem, effectiveSectionPath, tree]);
+
+  const scopedRuns = useMemo(() => {
+    const prefix = `${scopePath}/`;
+    return runs.filter(
+      (r) => r.flowRelativePath === scopePath || r.flowRelativePath.startsWith(prefix),
+    );
+  }, [runs, scopePath]);
 
   const filteredRuns = useMemo(() => {
-    return runs.filter((r) => {
+    return scopedRuns.filter((r) => {
       if (jobViewFilter === 'completed' && r.status !== 'completed') return false;
       if (jobViewFilter === 'failed' && r.status === 'completed') return false;
       return true;
     });
-  }, [jobViewFilter, runs]);
+  }, [jobViewFilter, scopedRuns]);
 
   const handleConfirmNew = () => {
     const trimmed = newName.trim();
@@ -162,28 +206,14 @@ export function ProjectHome({
           </button>
           <button
             className="btn"
-            onClick={() =>
-              setNewPrompt({
-                mode: 'model',
-                parentRel: activeFolderForCreate.includes('/jobs')
-                  ? activeFolderForCreate.replace('/jobs', '/models')
-                  : activeFolderForCreate,
-              })
-            }
+            onClick={() => setNewPrompt({ mode: 'model', parentRel: modelParent })}
           >
             <Boxes size={13} color="#a78bfa" />
             Novo Modelo
           </button>
           <button
             className="btn"
-            onClick={() =>
-              setNewPrompt({
-                mode: 'training',
-                parentRel: activeFolderForCreate.includes('/models')
-                  ? activeFolderForCreate.replace('/models', '/jobs')
-                  : activeFolderForCreate,
-              })
-            }
+            onClick={() => setNewPrompt({ mode: 'training', parentRel: trainingParent })}
           >
             <GitBranch size={13} color="#34d399" />
             Novo Job (Treino)
@@ -210,7 +240,7 @@ export function ProjectHome({
           <div className="sidebar-section">
             <div className="sidebar-title">Biblioteca Compartilhada</div>
             <div
-              className={`tree-row ${selectedSectionPath === 'shared/models' ? 'active' : ''}`}
+              className={`tree-row ${effectiveSectionPath === 'shared/models' ? 'active' : ''}`}
               onClick={() => {
                 setSelectedSectionPath('shared/models');
                 setColumnSelection([]);
@@ -269,7 +299,7 @@ export function ProjectHome({
                   {isExpanded && (
                     <div style={{ paddingLeft: 16 }}>
                       <div
-                        className={`tree-row ${selectedSectionPath === jobsPath ? 'active' : ''}`}
+                        className={`tree-row ${effectiveSectionPath === jobsPath ? 'active' : ''}`}
                         onClick={() => {
                           setSelectedSectionPath(jobsPath);
                           setColumnSelection([]);
@@ -279,7 +309,7 @@ export function ProjectHome({
                         <span>Jobs (Treinos)</span>
                       </div>
                       <div
-                        className={`tree-row ${selectedSectionPath === modelsPath ? 'active' : ''}`}
+                        className={`tree-row ${effectiveSectionPath === modelsPath ? 'active' : ''}`}
                         onClick={() => {
                           setSelectedSectionPath(modelsPath);
                           setColumnSelection([]);
@@ -289,7 +319,7 @@ export function ProjectHome({
                         <span>Models (Arquiteturas)</span>
                       </div>
                       <div
-                        className={`tree-row ${selectedSectionPath === datasetsPath ? 'active' : ''}`}
+                        className={`tree-row ${effectiveSectionPath === datasetsPath ? 'active' : ''}`}
                         onClick={() => {
                           setSelectedSectionPath(datasetsPath);
                           setColumnSelection([]);
@@ -373,7 +403,7 @@ export function ProjectHome({
               }}
             >
               <Folder size={13} />
-              <span>{selectedSectionPath}</span>
+              <span>{effectiveSectionPath}</span>
             </div>
             <div className="search-input-wrap">
               <Search size={13} color="var(--muted)" />
@@ -453,6 +483,12 @@ export function ProjectHome({
 
           {/* Bottom Table: Jobs / Runs Status */}
           <div className="runs-table-wrap">
+            <div className="runs-scope-bar">
+              <span>
+                {selectedFlowItem ? `Runs de ${selectedFlowItem.name}` : `Runs em ${scopePath}`}
+              </span>
+              <span>{filteredRuns.length} run(s)</span>
+            </div>
             <table className="runs-table">
               <thead>
                 <tr>
@@ -473,7 +509,7 @@ export function ProjectHome({
                       colSpan={8}
                       style={{ textAlign: 'center', color: 'var(--muted)', padding: 24 }}
                     >
-                      Nenhum Job/Run executado ainda. Dê duplo-clique em um Job acima para abrir no
+                      Nenhum Run em {scopePath}. Dê duplo-clique em um Job acima para abrir no
                       Editor e treinar.
                     </td>
                   </tr>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -9,6 +9,7 @@ import {
   type EdgeChange,
   type Node,
   type NodeChange,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import {
   ArrowLeft,
@@ -196,10 +197,22 @@ export function FlowEditor({
   onExportModel,
 }: FlowEditorProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<
+    Node<PipelineNodeData>,
+    Edge
+  > | null>(null);
   const [catalogTab, setCatalogTab] = useState<'modules' | 'models'>('modules');
   const [filterText, setFilterText] = useState('');
 
   const activeTab = tabs.find((t) => t.relativePath === activeTabPath) ?? tabs[0];
+
+  useEffect(() => {
+    if (!flowInstance) return;
+    const frame = requestAnimationFrame(() =>
+      flowInstance.fitView({ padding: 0.2, duration: 200 }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [activeTabPath, flowInstance]);
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) ?? null,
     [nodes, selectedNodeId],
@@ -398,7 +411,7 @@ export function FlowEditor({
         </aside>
 
         <main className="canvas-wrap">
-          <ReactFlow
+          <ReactFlow<Node<PipelineNodeData>, Edge>
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -412,7 +425,9 @@ export function FlowEditor({
               }
             }}
             onPaneClick={() => setSelectedNodeId(null)}
+            onInit={setFlowInstance}
             fitView
+            fitViewOptions={{ padding: 0.2 }}
             colorMode="dark"
           >
             <Background gap={18} size={1} color="#1e293b" />

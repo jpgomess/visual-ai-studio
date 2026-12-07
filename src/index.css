@@ -52,6 +52,8 @@ body,
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   gap: 12px;
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 
 .topbar-brand {
@@ -60,12 +62,21 @@ body,
   gap: 10px;
   font-weight: 600;
   font-size: 14px;
+  min-width: 0;
+}
+
+.topbar-brand strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 38vw;
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .tabs-bar {
@@ -119,6 +130,7 @@ body,
   background: var(--panel-2);
   border: 1px solid var(--border);
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .status-dot {
@@ -142,6 +154,8 @@ body,
   transition:
     background 0.15s,
     border-color 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn:hover:not(:disabled) {
@@ -602,6 +616,22 @@ body,
   flex: 1;
   overflow: auto;
   background: var(--panel);
+}
+
+.runs-scope-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .runs-table {
