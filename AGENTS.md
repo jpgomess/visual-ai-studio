@@ -5,7 +5,11 @@ Entry point for AI coding agents working on **Visual AI Studio** (Electron + Rea
 ## Context Pointers
 
 - **Architecture & module boundaries**: Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before modifying Electron IPC, graph execution, shape inference, or Python backend scripts.
-- **Current status & next milestones**: Read [`docs/ROADMAP.md`](docs/ROADMAP.md) before starting new features or picking up multi-agent tasks.
+- **Current status & next milestones**: Read [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`BACKLOG.md`](BACKLOG.md) before starting new features or picking up multi-agent tasks.
+- **Product intent and scope**: Read [`PRODUCT.md`](PRODUCT.md).
+- **Visual language**: Read [`DESIGN.md`](DESIGN.md) before changing UI.
+- **Domain vocabulary**: Read [`GLOSSARY.md`](GLOSSARY.md) before naming nodes, flows, runs, folders, or files.
+- **Past decisions**: Read the relevant records in [`docs/adr/`](docs/adr/).
 
 ## Non-Negotiable Invariants
 
@@ -14,10 +18,27 @@ Entry point for AI coding agents working on **Visual AI Studio** (Electron + Rea
 3. **Simulation fallback**: `electron/main.ts` must continue to work cleanly without Python/PyTorch installed by falling back to simulated training/inference.
 4. **Electron TypeScript constraint**: `tsconfig.electron.json` compiles `electron/` without `rootDir` so it can import types from `src/types/pipeline.ts`. Keep `electron/` free of runtime imports from `src/` (type-only imports only).
 
-## Verification Gate
+## Git Workflow (mandatory)
 
-Run after every code change and report exact results:
+- Never develop directly on `main`. Run `git branch --show-current` before touching files; if you are on `main`, create a `feat/<short-name>` or `fix/<short-name>` branch first.
+- Use Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`.
+- Commit in small steps: one commit per working, verifiable change.
+- Never `push`, `merge`, `rebase`, or `git reset --hard` without an explicit request from the user.
+- Keep the working tree clean before switching branches. Never commit generated output (`dist/`, `dist-electron/`, `docs/references/`).
+- `main` only moves forward by merging a completed branch and pushing it when the user asks.
+
+## Quality Gate
+
+Run after every code change and report the exact results:
 
 ```bash
-npm run typecheck && npm run build
+npm run format:check && npm run lint && npm run typecheck && npm run build
 ```
+
+## Issue Tracker
+
+Work items and specs live as GitHub Issues in `jpgomess/visual-ai-studio`, operated with the `gh` CLI. See [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).
+
+## Domain Docs
+
+Single context: [`GLOSSARY.md`](GLOSSARY.md) at the root and ADRs in [`docs/adr/`](docs/adr/). See [`docs/agents/domain.md`](docs/agents/domain.md).
