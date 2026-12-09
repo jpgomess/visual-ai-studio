@@ -9,7 +9,6 @@ import {
   FolderKanban,
   FolderPlus,
   GitBranch,
-  History,
   Layers,
   Play,
   Plus,
@@ -67,7 +66,6 @@ export function ProjectHome({
   onOpenFlow,
   onCreateFlow,
   onCreateFolder,
-  onOpenRunsModal,
   onExportCheckpoint,
 }: ProjectHomeProps) {
   const workareasRoot = useMemo(
@@ -89,7 +87,7 @@ export function ProjectHome({
   const [jobViewFilter, setJobViewFilter] = useState<'all' | 'completed' | 'failed'>('all');
 
   const [newPrompt, setNewPrompt] = useState<{
-    mode: 'workarea' | 'folder' | 'model' | 'training';
+    mode: 'workarea' | 'folder' | 'dataset' | 'model' | 'training';
     parentRel: string;
   } | null>(null);
   const [newName, setNewName] = useState('');
@@ -122,28 +120,6 @@ export function ProjectHome({
   );
   const selectedFlowItem = selectedItem && selectedItem.type !== 'folder' ? selectedItem : null;
   const selectedFolderItem = selectedItem?.type === 'folder' ? selectedItem : null;
-
-  const activeFolderForCreate = selectedFolderItem?.relativePath ?? effectiveSectionPath;
-
-  // The active work area drives where "Novo Modelo" and "Novo Job" create files.
-  const activeWorkAreaPath = useMemo(() => {
-    const candidates = [selectedItemPath, effectiveSectionPath].filter((p): p is string =>
-      Boolean(p),
-    );
-    for (const candidate of candidates) {
-      const parts = candidate.split('/');
-      if (parts[0] === 'workareas' && parts.length >= 2) return `${parts[0]}/${parts[1]}`;
-      if (parts[0] === 'shared') return null;
-    }
-    return workAreas[0]?.relativePath ?? null;
-  }, [selectedItemPath, effectiveSectionPath, workAreas]);
-
-  const modelParent = activeWorkAreaPath ? `${activeWorkAreaPath}/models` : 'shared/models';
-  const trainingParent = activeWorkAreaPath
-    ? `${activeWorkAreaPath}/jobs`
-    : workAreas[0]
-      ? `${workAreas[0].relativePath}/jobs`
-      : 'workareas';
 
   // Runs follow the selection: a single flow, a folder, or the current section.
   const scopePath =
@@ -178,7 +154,11 @@ export function ProjectHome({
   const handleConfirmNew = () => {
     const trimmed = newName.trim();
     if (!trimmed || !newPrompt) return;
-    if (newPrompt.mode === 'workarea' || newPrompt.mode === 'folder') {
+    if (
+      newPrompt.mode === 'workarea' ||
+      newPrompt.mode === 'folder' ||
+      newPrompt.mode === 'dataset'
+    ) {
       onCreateFolder(newPrompt.parentRel, trimmed);
     } else {
       onCreateFlow(newPrompt.parentRel, trimmed, newPrompt.mode);
@@ -202,27 +182,6 @@ export function ProjectHome({
         </div>
 
         <div className="topbar-actions">
-          <button
-            className="btn"
-            onClick={() => setNewPrompt({ mode: 'folder', parentRel: activeFolderForCreate })}
-          >
-            <FolderPlus size={13} />
-            Nova Pasta
-          </button>
-          <button
-            className="btn"
-            onClick={() => setNewPrompt({ mode: 'model', parentRel: modelParent })}
-          >
-            <Boxes size={13} color="#a78bfa" />
-            Novo Modelo
-          </button>
-          <button
-            className="btn"
-            onClick={() => setNewPrompt({ mode: 'training', parentRel: trainingParent })}
-          >
-            <GitBranch size={13} color="#34d399" />
-            Novo Job (Treino)
-          </button>
           {selectedFlowItem && (
             <button
               className="btn btn-primary"
@@ -232,10 +191,6 @@ export function ProjectHome({
               Abrir no Editor
             </button>
           )}
-          <button className="btn" onClick={onOpenRunsModal}>
-            <History size={13} />
-            Comparar / Inferência
-          </button>
         </div>
       </header>
 
@@ -263,13 +218,13 @@ export function ProjectHome({
               }}
             >
               <span className="sidebar-title" style={{ margin: 0 }}>
-                Work Areas
+                Projetos
               </span>
               <button
                 className="btn"
                 style={{ padding: '2px 6px', fontSize: 11 }}
                 onClick={() => setNewPrompt({ mode: 'workarea', parentRel: 'workareas' })}
-                title="Nova Work Area"
+                title="Novo Projeto"
               >
                 <Plus size={12} />
               </button>
@@ -301,25 +256,64 @@ export function ProjectHome({
                   {isExpanded && (
                     <div style={{ paddingLeft: 16 }}>
                       <div
-                        className={`tree-row ${effectiveSectionPath === jobsPath ? 'active' : ''}`}
+                        className={`tree-row section-row ${
+                          effectiveSectionPath === jobsPath ? 'active' : ''
+                        }`}
                         onClick={() => handleSelectSection(jobsPath)}
                       >
                         <GitBranch size={13} color="#34d399" />
-                        <span>Jobs (Treinos)</span>
+                        <span className="tree-label">Jobs</span>
+                        <button
+                          type="button"
+                          className="section-add"
+                          title="Novo Job"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewPrompt({ mode: 'training', parentRel: jobsPath });
+                          }}
+                        >
+                          <Plus size={12} />
+                        </button>
                       </div>
                       <div
-                        className={`tree-row ${effectiveSectionPath === modelsPath ? 'active' : ''}`}
+                        className={`tree-row section-row ${
+                          effectiveSectionPath === modelsPath ? 'active' : ''
+                        }`}
                         onClick={() => handleSelectSection(modelsPath)}
                       >
                         <Boxes size={13} color="#a78bfa" />
-                        <span>Models (Arquiteturas)</span>
+                        <span className="tree-label">Modelos</span>
+                        <button
+                          type="button"
+                          className="section-add"
+                          title="Novo Modelo"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewPrompt({ mode: 'model', parentRel: modelsPath });
+                          }}
+                        >
+                          <Plus size={12} />
+                        </button>
                       </div>
                       <div
-                        className={`tree-row ${effectiveSectionPath === datasetsPath ? 'active' : ''}`}
+                        className={`tree-row section-row ${
+                          effectiveSectionPath === datasetsPath ? 'active' : ''
+                        }`}
                         onClick={() => handleSelectSection(datasetsPath)}
                       >
                         <Database size={13} color="#38bdf8" />
-                        <span>Datasets</span>
+                        <span className="tree-label">Datasets</span>
+                        <button
+                          type="button"
+                          className="section-add"
+                          title="Novo Dataset"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewPrompt({ mode: 'dataset', parentRel: datasetsPath });
+                          }}
+                        >
+                          <Plus size={12} />
+                        </button>
                       </div>
                     </div>
                   )}
@@ -360,12 +354,14 @@ export function ProjectHome({
             <div className="home-inline-prompt">
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>
                 {newPrompt.mode === 'workarea'
-                  ? 'Nova Work Area:'
+                  ? 'Novo Projeto:'
                   : newPrompt.mode === 'folder'
                     ? `Nova Pasta em ${newPrompt.parentRel}:`
-                    : newPrompt.mode === 'model'
-                      ? `Nova Arquitetura em ${newPrompt.parentRel}:`
-                      : `Novo Job de Treinamento em ${newPrompt.parentRel}:`}
+                    : newPrompt.mode === 'dataset'
+                      ? `Novo Dataset em ${newPrompt.parentRel}:`
+                      : newPrompt.mode === 'model'
+                        ? `Novo Modelo em ${newPrompt.parentRel}:`
+                        : `Novo Job em ${newPrompt.parentRel}:`}
               </span>
               <input
                 type="text"
@@ -420,7 +416,7 @@ export function ProjectHome({
               <div className="home-list-scroll">
                 {filteredSectionItems.length === 0 ? (
                   <p className="home-empty">
-                    Pasta vazia. Use os botões acima para criar um Modelo ou Job.
+                    Pasta vazia. Use o botão + na aba do projeto para criar um item.
                   </p>
                 ) : (
                   filteredSectionItems.map((item) => {
