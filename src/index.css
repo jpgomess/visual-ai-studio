@@ -663,23 +663,31 @@ body,
   background: var(--bg);
 }
 
-.home-inline-prompt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  background: var(--panel-2);
-  border-bottom: 1px solid var(--border);
+.home-new-modal {
+  max-width: 440px;
 }
 
-.home-inline-prompt input {
-  background: var(--bg);
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  color: var(--text);
-  padding: 5px 8px;
+.home-new-desc {
+  margin: 0;
   font-size: 12px;
-  width: 240px;
+  color: var(--muted);
+}
+
+.home-new-desc code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  color: #93c5fd;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  word-break: break-all;
+}
+
+.home-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .home-filter-bar {

@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   Search,
+  X,
 } from 'lucide-react';
 import type { FlowKind, ProjectEntry, ProjectTreeItem, RunRecord } from '../types/pipeline';
 
@@ -166,6 +167,22 @@ export function ProjectHome({
     setNewName('');
     setNewPrompt(null);
   };
+
+  const closeNewPrompt = () => {
+    setNewPrompt(null);
+    setNewName('');
+  };
+
+  const newPromptTitle =
+    newPrompt?.mode === 'workarea'
+      ? 'Novo Projeto'
+      : newPrompt?.mode === 'folder'
+        ? 'Nova Pasta'
+        : newPrompt?.mode === 'dataset'
+          ? 'Novo Dataset'
+          : newPrompt?.mode === 'model'
+            ? 'Novo Modelo'
+            : 'Novo Job';
 
   return (
     <div className="home-layout">
@@ -350,36 +367,6 @@ export function ProjectHome({
 
         {/* Main Area: Master-detail on top, runs table on the bottom */}
         <main className="home-main">
-          {newPrompt && (
-            <div className="home-inline-prompt">
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {newPrompt.mode === 'workarea'
-                  ? 'Novo Projeto:'
-                  : newPrompt.mode === 'folder'
-                    ? `Nova Pasta em ${newPrompt.parentRel}:`
-                    : newPrompt.mode === 'dataset'
-                      ? `Novo Dataset em ${newPrompt.parentRel}:`
-                      : newPrompt.mode === 'model'
-                        ? `Novo Modelo em ${newPrompt.parentRel}:`
-                        : `Novo Job em ${newPrompt.parentRel}:`}
-              </span>
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleConfirmNew()}
-                placeholder="Digite o nome..."
-                autoFocus
-              />
-              <button className="btn btn-primary" onClick={handleConfirmNew}>
-                Criar
-              </button>
-              <button className="btn" onClick={() => setNewPrompt(null)}>
-                Cancelar
-              </button>
-            </div>
-          )}
-
           {/* Filter Bar */}
           <div className="home-filter-bar">
             <div
@@ -680,6 +667,53 @@ export function ProjectHome({
           </div>
         </main>
       </div>
+
+      {newPrompt && (
+        <div className="modal-backdrop" onClick={closeNewPrompt}>
+          <div
+            className="modal-panel home-new-modal"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeNewPrompt();
+            }}
+          >
+            <div className="modal-header">
+              <strong>{newPromptTitle}</strong>
+              <button className="btn" onClick={closeNewPrompt} title="Fechar">
+                <X size={13} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p className="home-new-desc">
+                Será criado em <code>{newPrompt.parentRel}</code>
+              </p>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Nome</label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleConfirmNew()}
+                  placeholder="Digite o nome..."
+                  autoFocus
+                />
+              </div>
+              <div className="home-new-actions">
+                <button className="btn" onClick={closeNewPrompt}>
+                  Cancelar
+                </button>
+                <button
+                  className="btn btn-primary"
+                  onClick={handleConfirmNew}
+                  disabled={!newName.trim()}
+                >
+                  Criar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
