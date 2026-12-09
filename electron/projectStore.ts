@@ -13,6 +13,40 @@ function getRecentFile(): string {
   return path.join(app.getPath('userData'), 'recent-projects.json');
 }
 
+const PROJECTS_ROOT = 'projetos';
+const LEGACY_WORKAREAS_ROOT = 'workareas';
+
+function rewriteLegacyFlowRefs(dir: string): void {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      rewriteLegacyFlowRefs(full);
+      continue;
+    }
+    if (!entry.name.endsWith('.model.vai.json') && !entry.name.endsWith('.train.vai.json')) {
+      continue;
+    }
+    const raw = fs.readFileSync(full, 'utf-8');
+    if (!raw.includes(`${LEGACY_WORKAREAS_ROOT}/`)) continue;
+    fs.writeFileSync(
+      full,
+      raw.split(`${LEGACY_WORKAREAS_ROOT}/`).join(`${PROJECTS_ROOT}/`),
+      'utf-8',
+    );
+  }
+}
+
+// Rename the old `workareas/` root to `projetos/` so older projects keep opening.
+function migrateLegacyWorkAreas(projectPath: string): void {
+  const legacy = path.join(projectPath, LEGACY_WORKAREAS_ROOT);
+  const modern = path.join(projectPath, PROJECTS_ROOT);
+  if (!fs.existsSync(legacy)) return;
+  if (fs.existsSync(modern)) return;
+  fs.renameSync(legacy, modern);
+  rewriteLegacyFlowRefs(modern);
+}
+
 export function getRecentProjects(): ProjectEntry[] {
   const file = getRecentFile();
   if (!fs.existsSync(file)) return [];
@@ -139,7 +173,7 @@ export function createDefaultFlowDocument(name: string, kind: FlowKind): FlowDoc
 }
 
 function ensureWorkAreaScaffold(projectPath: string, workAreaName: string) {
-  const waRoot = path.join(projectPath, 'workareas', workAreaName);
+  const waRoot = path.join(projectPath, PROJECTS_ROOT, workAreaName);
   fs.mkdirSync(path.join(waRoot, 'models'), { recursive: true });
   fs.mkdirSync(path.join(waRoot, 'jobs'), { recursive: true });
   fs.mkdirSync(path.join(waRoot, 'datasets'), { recursive: true });
@@ -160,7 +194,7 @@ export function createProject(parentDir: string, name: string): ProjectEntry {
 
   const modelDoc = createDefaultFlowDocument('MLP_Base', 'model');
   fs.writeFileSync(
-    path.join(projectPath, 'workareas', 'Experimentos_Base', 'models', 'MLP_Base.model.vai.json'),
+    path.join(projectPath, PROJECTS_ROOT, 'Experimentos_Base', 'models', 'MLP_Base.model.vai.json'),
     JSON.stringify(modelDoc, null, 2),
     'utf-8',
   );
@@ -195,7 +229,7 @@ export function createProject(parentDir: string, name: string): ProjectEntry {
         data: {
           kind: 'model_ref',
           label: 'Modelo: MLP_Base',
-          modelRelativePath: 'workareas/Experimentos_Base/models/MLP_Base.model.vai.json',
+          modelRelativePath: `${PROJECTS_ROOT}/Experimentos_Base/models/MLP_Base.model.vai.json`,
           modelName: 'MLP_Base',
         },
       },
@@ -225,7 +259,7 @@ export function createProject(parentDir: string, name: string): ProjectEntry {
   fs.writeFileSync(
     path.join(
       projectPath,
-      'workareas',
+      PROJECTS_ROOT,
       'Experimentos_Base',
       'jobs',
       'Treino_Inicial.train.vai.json',
@@ -261,6 +295,7 @@ export function openProject(projectPath: string): {
       'utf-8',
     );
   }
+  migrateLegacyWorkAreas(projectPath);
   touchRecentProject(name, projectPath);
   return {
     project: { name, path: projectPath, lastOpenedAt: new Date().toISOString() },
@@ -316,8 +351,8 @@ export function createFolder(
 ): ProjectTreeItem[] {
   const target = path.join(projectPath, parentRel, folderName.trim());
   fs.mkdirSync(target, { recursive: true });
-  // Se estiver criando uma workarea sob 'workareas', cria subpastas models/jobs/datasets
-  if (parentRel === 'workareas') {
+  // Se estiver criando uma workarea sob 'projetos', cria subpastas models/jobs/datasets
+  if (parentRel === PROJECTS_ROOT || parentRel === LEGACY_WORKAREAS_ROOT) {
     ensureWorkAreaScaffold(projectPath, folderName.trim());
   }
   return scanProjectTree(projectPath);

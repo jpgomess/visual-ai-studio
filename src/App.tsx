@@ -342,42 +342,42 @@ export default function App() {
     });
     setTree([
       {
-        name: 'workareas',
-        relativePath: 'workareas',
+        name: 'projetos',
+        relativePath: 'projetos',
         type: 'folder',
         children: [
           {
             name: 'Experimentos_Base',
-            relativePath: 'workareas/Experimentos_Base',
+            relativePath: 'projetos/Experimentos_Base',
             type: 'folder',
             children: [
               {
                 name: 'models',
-                relativePath: 'workareas/Experimentos_Base/models',
+                relativePath: 'projetos/Experimentos_Base/models',
                 type: 'folder',
                 children: [
                   {
                     name: 'MLP_Base',
-                    relativePath: 'workareas/Experimentos_Base/models/MLP_Base.model.vai.json',
+                    relativePath: 'projetos/Experimentos_Base/models/MLP_Base.model.vai.json',
                     type: 'model',
                   },
                 ],
               },
               {
                 name: 'jobs',
-                relativePath: 'workareas/Experimentos_Base/jobs',
+                relativePath: 'projetos/Experimentos_Base/jobs',
                 type: 'folder',
                 children: [
                   {
                     name: 'Treino_Inicial',
-                    relativePath: 'workareas/Experimentos_Base/jobs/Treino_Inicial.train.vai.json',
+                    relativePath: 'projetos/Experimentos_Base/jobs/Treino_Inicial.train.vai.json',
                     type: 'training',
                   },
                 ],
               },
               {
                 name: 'datasets',
-                relativePath: 'workareas/Experimentos_Base/datasets',
+                relativePath: 'projetos/Experimentos_Base/datasets',
                 type: 'folder',
                 children: [],
               },

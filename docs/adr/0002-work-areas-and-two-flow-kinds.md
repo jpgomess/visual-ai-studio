@@ -10,12 +10,12 @@ A project can hold several independent experiment lines (baselines, ablations, d
 ## Decision
 
 1. A project is organised as:
-   - `workareas/<name>/models/` — architecture flows owned by that line
-   - `workareas/<name>/jobs/` — training flows (the executable experiment)
-   - `workareas/<name>/datasets/` — data references and fixtures
+   - `projetos/<name>/models/` — architecture flows owned by that line
+   - `projetos/<name>/jobs/` — training flows (the executable experiment)
+   - `projetos/<name>/datasets/` — data references and fixtures
    - `shared/models/` — architectures available to every work area
    - `runs/<runId>/` — immutable execution history
-2. Every project starts with `Experimentos_Base`, scaffolded by `createProject` and by `createFolder('workareas', name)`.
+2. Every project starts with `Experimentos_Base`, scaffolded by `createProject` and by `createFolder('projetos', name)`.
 3. There are two flow kinds. **Architecture Flow** (`.model.vai.json`) is a reusable DAG. **Training Flow** (`.train.vai.json`) wires `Dataset` → `Preprocess` → layers or a `Model Ref` → `Trainer`.
 4. A `Model Ref` node stores a project-relative path. Double-clicking it opens the referenced architecture in its own tab.
 5. The project home is the default view after opening a project; the flow editor is entered only when a flow is opened.
@@ -26,3 +26,7 @@ A project can hold several independent experiment lines (baselines, ablations, d
 - Paths in existing `Model Ref` nodes are project-relative, so moving a project folder does not break them.
 - Old projects with top-level `models/` and `pipelines/` still open, but are not migrated automatically. They appear as legacy folders in the tree until a migration runs.
 - New code must not assume `models/` or `pipelines/` at the project root.
+
+## Amendment (2026-12-08)
+
+The root folder was renamed from `workareas/` to `projetos/`. Opening an older project renames the folder in place and rewrites `workareas/` paths inside its flow documents, so `Model Ref` nodes keep resolving.

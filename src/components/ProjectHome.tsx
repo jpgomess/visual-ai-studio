@@ -69,13 +69,13 @@ export function ProjectHome({
   onCreateFolder,
   onExportCheckpoint,
 }: ProjectHomeProps) {
-  const workareasRoot = useMemo(
-    () => tree.find((t) => t.type === 'folder' && t.relativePath === 'workareas'),
+  const projectsRoot = useMemo(
+    () => tree.find((t) => t.type === 'folder' && t.relativePath === 'projetos'),
     [tree],
   );
   const workAreas = useMemo(
-    () => (workareasRoot?.children ?? []).filter((c) => c.type === 'folder'),
-    [workareasRoot],
+    () => (projectsRoot?.children ?? []).filter((c) => c.type === 'folder'),
+    [projectsRoot],
   );
 
   const [expandedWAs, setExpandedWAs] = useState<Record<string, boolean>>({});
@@ -240,7 +240,7 @@ export function ProjectHome({
               <button
                 className="btn"
                 style={{ padding: '2px 6px', fontSize: 11 }}
-                onClick={() => setNewPrompt({ mode: 'workarea', parentRel: 'workareas' })}
+                onClick={() => setNewPrompt({ mode: 'workarea', parentRel: 'projetos' })}
                 title="Novo Projeto"
               >
                 <Plus size={12} />

@@ -10,7 +10,7 @@ A real folder on disk containing `project.vai.json`, work areas, shared models a
 
 ### Work Area (Área de Trabalho)
 
-A named subfolder under `workareas/<name>/` that groups one line of experiments. Every work area owns `models/`, `jobs/` and `datasets/`. A project starts with `Experimentos_Base`.
+A named subfolder under `projetos/<name>/` that groups one line of experiments. Every work area owns `models/`, `jobs/` and `datasets/`. A project starts with `Experimentos_Base`.
 
 ### Shared models
 

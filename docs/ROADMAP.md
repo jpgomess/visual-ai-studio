@@ -11,7 +11,7 @@
   - Immutable Run history (`runs/<runId>/run.json`, `best.pt`, `last.pt`), side-by-side Run comparison, Inference runner, and standalone PyTorch `.py` export (`pytorchCodegen.ts`).
 - **v0.3 — Work Areas & Studio Shell** (in progress):
   - `ProjectHome` dashboard and `FlowEditor` split out of the monolithic `App.tsx`.
-  - Work areas: `workareas/<name>/{models,jobs,datasets}` plus `shared/models` (ADR-0002).
+  - Work areas: `projetos/<name>/{models,jobs,datasets}` plus `shared/models` (ADR-0002).
   - Work-area scaffolding in `projectStore.ts`; project home is the default view after opening a project.
 
 ## Planned (Next Milestones)
@@ -31,7 +31,7 @@
 ### Milestone 3: Developer Experience & Packaging
 
 - **Automated Tests**: Unit tests for `shapeInference.ts`, `pytorchCodegen.ts`, and `projectStore.ts`, plus Python `pytest` for `VisualGraphModule`. `shapeInference.ts` is covered first.
-- **Legacy Project Migration**: Move top-level `models/` and `pipelines/` into `workareas/`.
+- **Legacy Project Migration**: Move top-level `models/` and `pipelines/` into `projetos/`.
 - **Electron Builder Packaging**: Windows/macOS/Linux installers (`electron-builder`) with optional bundled Python environment.
 
 ## Handoff Notes

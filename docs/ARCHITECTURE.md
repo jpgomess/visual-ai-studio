@@ -14,7 +14,7 @@
 
 2. **Electron Main & Preload (`electron/`)**
    - `electron/main.ts`: Window lifecycle, native dialogs, Python/PyTorch detection, training process runner + simulation fallback, and inference runner.
-   - `electron/projectStore.ts`: Filesystem CRUD for projects, work areas (`workareas/<name>/{models,jobs,datasets}`), shared models (`shared/models`), flows and `runs/<runId>/run.json`.
+   - `electron/projectStore.ts`: Filesystem CRUD for projects, work areas (`projetos/<name>/{models,jobs,datasets}`), shared models (`shared/models`), flows and `runs/<runId>/run.json`.
    - `electron/preload.ts`: Context-isolated `window.electronAPI` bridge (typed in `src/global.d.ts`).
 
 3. **Python PyTorch Backend (`backend/`)**
@@ -26,7 +26,7 @@
 ```
 <Projeto>/
 ├── project.vai.json
-├── workareas/
+├── projetos/
 │   └── <Área>/
 │       ├── models/   # *.model.vai.json
 │       ├── jobs/     # *.train.vai.json
@@ -40,7 +40,7 @@
         └── last.pt
 ```
 
-Projects created before ADR-0002 may still use top-level `models/` and `pipelines/`; they open as legacy folders and are not migrated automatically.
+Projects created before ADR-0002 may still use top-level `models/` and `pipelines/`; they open as legacy folders and are not migrated automatically. Projects created with the old `workareas/` root are migrated to `projetos/` when opened.
 
 ## Contracts
 
