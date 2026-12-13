@@ -602,6 +602,7 @@ export default function App() {
           project={project}
           tree={tree}
           runs={runs}
+          pythonStatus={pythonStatus}
           onBackToWelcome={() => setProject(null)}
           onOpenFlow={openFlowInEditor}
           onCreateFlow={handleCreateFlow}
