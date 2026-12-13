@@ -7,7 +7,7 @@ Entry point for AI coding agents working on **Visual AI Studio** (Electron + Rea
 - **Architecture & module boundaries**: Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before modifying Electron IPC, graph execution, shape inference, or Python backend scripts.
 - **Current status & next milestones**: Read [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`BACKLOG.md`](BACKLOG.md) before starting new features or picking up multi-agent tasks.
 - **Product intent and scope**: Read [`PRODUCT.md`](PRODUCT.md).
-- **Visual language**: Read [`DESIGN.md`](DESIGN.md) before changing UI.
+- **Visual language**: Read [`DESIGN.md`](DESIGN.md) before changing UI; the Stitch exports in [`docs/design/`](docs/design/) are the source of truth.
 - **Domain vocabulary**: Read [`GLOSSARY.md`](GLOSSARY.md) before naming nodes, flows, runs, folders, or files.
 - **Past decisions**: Read the relevant records in [`docs/adr/`](docs/adr/).
 

@@ -16,6 +16,22 @@ A named subfolder under `projetos/<name>/` that groups one line of experiments. 
 
 Reusable architecture flows under `shared/models/`. A model placed here is available to every work area through a `Model Ref` node.
 
+### Job
+
+The runnable unit of work: a Training Flow shown in the **Jobs** area of the project home with its stage, status, validation metrics and a way to open its canvas. The UI label stays `Jobs`.
+
+### Model (Modelo)
+
+An Architecture Flow listed in the **Models** area, or an imported/trained weight set attached to one. Opening a model shows its graph and parameter count. The UI label is `Modelos`.
+
+### Dataset
+
+A split-ready data source (`CSV`, `ImageFolder` or `Synthetic`) listed in the **Datasets** area with sample count, tensor shape, split ratio and size.
+
+### Job canvas (Canvas do Job)
+
+The editor for one Job: a 48 px command bar with the flow title and **Edit Graph / Training / Evaluation** tabs, a component library, the React Flow canvas and the node inspector. It is entered by opening a Job, not by opening a project.
+
 ### Project Hub
 
 The welcome screen listing recent projects and offering "new project". It is not part of a project.
