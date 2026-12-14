@@ -65,7 +65,7 @@ export function PipelineNode({ data, selected }: NodeProps) {
         nodeData._shapeError ? 'has-error' : ''
       }`}
     >
-      {showTarget && <Handle type="target" position={Position.Left} />}
+      {showTarget && <Handle type="target" position={Position.Top} />}
       <div className="pipeline-node-header" style={{ background: nodeAccent(nodeData.kind) }}>
         <span className="pipeline-node-title">
           <NodeIcon kind={nodeData.kind} />
@@ -84,7 +84,7 @@ export function PipelineNode({ data, selected }: NodeProps) {
           <span className="pipeline-node-shape">[{nodeData._shapeLabel}]</span>
         )}
       </div>
-      {showSource && <Handle type="source" position={Position.Right} />}
+      {showSource && <Handle type="source" position={Position.Bottom} />}
     </div>
   );
 }

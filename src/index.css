@@ -1178,6 +1178,43 @@ textarea {
   background: rgba(0, 54, 111, 0.06);
 }
 
+/* Cursor fix for ReactFlow canvas - ensure cursor is always visible */
+.react-flow,
+.react-flow__renderer,
+.react-flow__viewport,
+.react-flow__pane {
+  cursor: default !important;
+}
+
+/* Panning/dragging cursor states */
+.react-flow__pane.dragging,
+.react-flow__pane[data-dragging='true'],
+.react-flow.panning,
+.react-flow:has(.react-flow__pane.dragging) {
+  cursor: grabbing !important;
+}
+
+.react-flow__node {
+  cursor: default;
+}
+
+.react-flow__handle {
+  cursor: crosshair;
+}
+
+.react-flow__edge-path {
+  cursor: pointer;
+}
+
+/* Ensure cursor is visible over all ReactFlow internals */
+.react-flow * {
+  cursor: inherit;
+}
+
+.react-flow__pane * {
+  cursor: inherit;
+}
+
 /* -------------------------------------------------------------- Training */
 
 .training-section {
@@ -1327,6 +1364,68 @@ textarea {
 .project-card.shared .project-card-meta {
   font-family: var(--font-body);
   font-size: 11px;
+}
+
+/* -------------------------------------------------------- Project Sidebar Tabs */
+
+.project-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+  margin-bottom: 8px;
+}
+
+.project-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.1s ease-out,
+    border-color 0.1s ease-out,
+    color 0.1s ease-out;
+}
+
+.project-tab:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.project-tab.active {
+  background: var(--secondary-container);
+  border-color: var(--accent);
+  color: var(--on-secondary-container);
+}
+
+.project-tab .count-pill {
+  margin-left: auto;
+}
+
+.sidebar-search {
+  padding: 0 8px 8px;
+}
+
+.sidebar-search .search-input-wrap {
+  width: 100%;
+}
+
+.sidebar-create {
+  padding: 0 8px;
+}
+
+.sidebar-create .btn {
+  width: 100%;
+  justify-content: center;
 }
 
 .home-main {

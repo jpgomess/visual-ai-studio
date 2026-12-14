@@ -4,13 +4,10 @@ import {
   ChevronRight,
   Clock,
   Database,
-  Download,
   Folder,
   FolderPlus,
   GitBranch,
-  History,
   Layers,
-  Play,
   PlayCircle,
   Plus,
   Search,
@@ -33,16 +30,17 @@ interface ProjectHomeProps {
   onOpenFlow: (relativePath: string) => void;
   onCreateFlow: (parentRel: string, name: string, kind: FlowKind) => void;
   onCreateFolder: (parentRel: string, name: string) => void;
-  onOpenRunsModal: () => void;
-  onExportCheckpoint: (checkpointPath: string) => void;
 }
 
 type Area = 'jobs' | 'models' | 'datasets';
 
-const AREA_META: Record<Area, { label: string; icon: typeof GitBranch }> = {
-  jobs: { label: 'Jobs', icon: GitBranch },
-  models: { label: 'Modelos', icon: Boxes },
-  datasets: { label: 'Datasets', icon: Database },
+const AREA_META: Record<
+  Area,
+  { label: string; icon: typeof GitBranch; emptyIcon: typeof Database }
+> = {
+  jobs: { label: 'Jobs', icon: GitBranch, emptyIcon: PlayCircle },
+  models: { label: 'Modelos', icon: Boxes, emptyIcon: Boxes },
+  datasets: { label: 'Datasets', icon: Database, emptyIcon: Database },
 };
 
 const SHARED_PATH = 'shared/models';
@@ -94,42 +92,18 @@ export function ProjectHome({
   onOpenFlow,
   onCreateFlow,
   onCreateFolder,
-  onOpenRunsModal,
-  onExportCheckpoint,
 }: ProjectHomeProps) {
-  const projectsRoot = useMemo(
-    () => tree.find((t) => t.type === 'folder' && t.relativePath === 'projetos'),
-    [tree],
-  );
-  const workAreas = useMemo(
-    () => (projectsRoot?.children ?? []).filter((c) => c.type === 'folder'),
-    [projectsRoot],
-  );
-
-  const [selectedPath, setSelectedPath] = useState<string>(
-    () => workAreas[0]?.relativePath ?? 'shared',
-  );
   const [activeArea, setActiveArea] = useState<Area>('jobs');
   const [searchQuery, setSearchQuery] = useState('');
-  const [projectFilter, setProjectFilter] = useState('');
   const [drillPath, setDrillPath] = useState<string | null>(null);
 
   const [newPrompt, setNewPrompt] = useState<{
-    mode: 'workarea' | 'folder' | 'dataset' | 'model' | 'training';
+    mode: 'folder' | 'dataset' | 'model' | 'training';
     parentRel: string;
   } | null>(null);
   const [newName, setNewName] = useState('');
 
-  const isShared = selectedPath === 'shared';
-  const activeWorkArea = isShared ? null : findNodeByPath(tree, selectedPath);
-
-  const countsFor = (workAreaPath: string) => ({
-    jobs: findNodeByPath(tree, `${workAreaPath}/jobs`)?.children?.length ?? 0,
-    models: findNodeByPath(tree, `${workAreaPath}/models`)?.children?.length ?? 0,
-    datasets: findNodeByPath(tree, `${workAreaPath}/datasets`)?.children?.length ?? 0,
-  });
-
-  const sectionPath = isShared ? SHARED_PATH : `${selectedPath}/${activeArea}`;
+  const sectionPath = drillPath ?? activeArea;
   const drillNode = drillPath ? findNodeByPath(tree, drillPath) : null;
   const sectionItems = useMemo(
     () => (drillNode ? drillNode.children : findNodeByPath(tree, sectionPath)?.children) ?? [],
@@ -145,10 +119,12 @@ export function ProjectHome({
   }, [searchQuery, sectionItems]);
 
   const scopedRuns = useMemo(() => {
-    if (!activeWorkArea) return [];
-    const prefix = `${activeWorkArea.relativePath}/`;
+    if (!drillPath) {
+      return runs.filter((r) => r.flowRelativePath.startsWith(`${activeArea}/`));
+    }
+    const prefix = `${drillPath}/`;
     return runs.filter((r) => r.flowRelativePath.startsWith(prefix));
-  }, [activeWorkArea, runs]);
+  }, [activeArea, drillPath, runs]);
 
   const lastRunByFlow = useMemo(() => {
     const map = new Map<string, RunRecord>();
@@ -168,12 +144,16 @@ export function ProjectHome({
   }, null);
   const totalDuration = completedRuns.reduce((sum, run) => sum + run.durationMs, 0);
 
-  const handleSelectWorkArea = (path: string, area: Area = 'jobs') => {
-    setSelectedPath(path);
-    setActiveArea(path === 'shared' ? 'models' : area);
-    setDrillPath(null);
-    setSearchQuery('');
-  };
+  const counts = useMemo(
+    () => ({
+      jobs: findNodeByPath(tree, 'jobs')?.children?.length ?? 0,
+      models: findNodeByPath(tree, 'models')?.children?.length ?? 0,
+      datasets: findNodeByPath(tree, 'datasets')?.children?.length ?? 0,
+    }),
+    [tree],
+  );
+
+  const sharedModels = findNodeByPath(tree, SHARED_PATH)?.children ?? [];
 
   const handleSelectArea = (area: Area) => {
     setActiveArea(area);
@@ -184,11 +164,7 @@ export function ProjectHome({
   const handleConfirmNew = () => {
     const trimmed = newName.trim();
     if (!trimmed || !newPrompt) return;
-    if (
-      newPrompt.mode === 'workarea' ||
-      newPrompt.mode === 'folder' ||
-      newPrompt.mode === 'dataset'
-    ) {
+    if (newPrompt.mode === 'folder' || newPrompt.mode === 'dataset') {
       onCreateFolder(newPrompt.parentRel, trimmed);
     } else {
       onCreateFlow(newPrompt.parentRel, trimmed, newPrompt.mode);
@@ -203,24 +179,13 @@ export function ProjectHome({
   };
 
   const newPromptTitle =
-    newPrompt?.mode === 'workarea'
-      ? 'Novo Projeto'
-      : newPrompt?.mode === 'folder'
-        ? 'Nova Pasta'
-        : newPrompt?.mode === 'dataset'
-          ? 'Novo Dataset'
-          : newPrompt?.mode === 'model'
-            ? 'Novo Modelo'
-            : 'Novo Job';
-
-  const counts = activeWorkArea
-    ? countsFor(activeWorkArea.relativePath)
-    : { jobs: 0, models: 0, datasets: 0 };
-
-  const visibleWorkAreas = workAreas.filter((wa) =>
-    wa.name.toLowerCase().includes(projectFilter.trim().toLowerCase()),
-  );
-  const sharedModels = findNodeByPath(tree, SHARED_PATH)?.children ?? [];
+    newPrompt?.mode === 'folder'
+      ? 'Nova Pasta'
+      : newPrompt?.mode === 'dataset'
+        ? 'Novo Dataset'
+        : newPrompt?.mode === 'model'
+          ? 'Novo Modelo'
+          : 'Novo Job';
 
   const openItem = (item: ProjectTreeItem) => {
     if (item.type === 'folder') {
@@ -235,7 +200,7 @@ export function ProjectHome({
     if (filteredItems.length === 0) {
       return (
         <tr>
-          <td colSpan={5}>
+          <td colSpan={4}>
             <p className="empty-state">
               {drillNode
                 ? 'Pasta vazia.'
@@ -252,8 +217,15 @@ export function ProjectHome({
 
     return filteredItems.map((item) => {
       const lastRun = lastRunByFlow.get(item.relativePath) ?? null;
+      const handleDoubleClick = () => {
+        if (item.type === 'folder') {
+          openItem(item);
+        } else {
+          onOpenFlow(item.relativePath);
+        }
+      };
       return (
-        <tr key={item.relativePath}>
+        <tr key={item.relativePath} onDoubleClick={handleDoubleClick} style={{ cursor: 'pointer' }}>
           <td>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {itemIcon(item)}
@@ -301,47 +273,6 @@ export function ProjectHome({
               </td>
             </>
           )}
-          <td>
-            <div className="cell-actions">
-              {kind === 'jobs' && item.type !== 'folder' && (
-                <>
-                  <button className="btn btn-primary" onClick={() => onOpenFlow(item.relativePath)}>
-                    <Play size={11} />
-                    Abrir Canvas
-                  </button>
-                  <button
-                    className="btn"
-                    onClick={onOpenRunsModal}
-                    title="Ver histórico de runs"
-                    disabled={scopedRuns.length === 0}
-                  >
-                    <History size={11} />
-                  </button>
-                  {lastRun?.bestCheckpointPath && (
-                    <button
-                      className="btn"
-                      onClick={() => onExportCheckpoint(lastRun.bestCheckpointPath!)}
-                      title="Exportar best.pt"
-                    >
-                      <Download size={11} />
-                    </button>
-                  )}
-                </>
-              )}
-              {item.type === 'folder' && (
-                <button className="btn" onClick={() => openItem(item)}>
-                  <Folder size={11} />
-                  Abrir
-                </button>
-              )}
-              {kind === 'models' && item.type !== 'folder' && (
-                <button className="btn" onClick={() => onOpenFlow(item.relativePath)}>
-                  <Boxes size={11} />
-                  Abrir
-                </button>
-              )}
-            </div>
-          </td>
         </tr>
       );
     });
@@ -353,7 +284,6 @@ export function ProjectHome({
       <th>Último run</th>
       <th>Val Accuracy</th>
       <th>Val Loss</th>
-      <th style={{ textAlign: 'right' }}>Ações</th>
     </tr>
   );
 
@@ -363,7 +293,6 @@ export function ProjectHome({
       <th>Tipo</th>
       <th>Conteúdo</th>
       <th>Formato</th>
-      <th style={{ textAlign: 'right' }}>Ações</th>
     </tr>
   );
 
@@ -399,71 +328,115 @@ export function ProjectHome({
       </header>
 
       <div className="home-body">
-        <aside className="home-sidebar" aria-label="Projetos">
+        <aside className="home-sidebar" aria-label="Projeto">
           <div className="sidebar-head">
-            <h2 className="sidebar-label">Projetos</h2>
+            <h2 className="sidebar-label">Projeto</h2>
             <button
               className="btn btn-primary"
               style={{ padding: '4px 8px', fontSize: 11 }}
-              onClick={() => setNewPrompt({ mode: 'workarea', parentRel: 'projetos' })}
-              title="Novo Projeto"
+              onClick={onBackToWelcome}
+              title="Voltar aos projetos"
             >
-              <Plus size={12} />
-              Novo
+              <Folder size={12} />
+              Fechar
             </button>
           </div>
 
-          <div className="sidebar-filter">
+          <nav className="project-tabs" aria-label="Áreas do projeto">
+            {(['jobs', 'models', 'datasets'] as const).map((area) => {
+              const Icon = AREA_META[area].icon;
+              const isActive = activeArea === area && !drillPath;
+              const count = counts[area];
+              return (
+                <button
+                  key={area}
+                  className={`project-tab ${isActive ? 'active' : ''}`}
+                  onClick={() => handleSelectArea(area)}
+                  role="tab"
+                  aria-selected={isActive}
+                  title={AREA_META[area].label}
+                >
+                  <Icon size={16} />
+                  <span>{AREA_META[area].label}</span>
+                  <span className="count-pill">{count}</span>
+                </button>
+              );
+            })}
+            <button
+              className={`project-tab ${activeArea === 'models' && drillPath === null ? 'active' : ''}`}
+              onClick={() => handleSelectArea('models')}
+              role="tab"
+              title="Biblioteca Compartilhada"
+            >
+              <Layers size={16} />
+              <span>Compartilhada</span>
+              <span className="count-pill">{sharedModels.length}</span>
+            </button>
+          </nav>
+
+          <div className="sidebar-search">
             <div className="search-input-wrap">
               <Search size={13} />
               <input
                 type="text"
-                value={projectFilter}
-                onChange={(e) => setProjectFilter(e.target.value)}
-                placeholder="Filtrar projetos..."
-                aria-label="Filtrar projetos"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Filtrar ${AREA_META[activeArea].label.toLowerCase()}...`}
+                aria-label={`Filtrar ${AREA_META[activeArea].label.toLowerCase()}`}
               />
             </div>
           </div>
 
-          <nav className="project-list" aria-label="Lista de projetos">
-            {visibleWorkAreas.map((wa) => {
-              const waCounts = countsFor(wa.relativePath);
-              return (
-                <button
-                  key={wa.relativePath}
-                  className={`project-card ${selectedPath === wa.relativePath ? 'active' : ''}`}
-                  onClick={() => handleSelectWorkArea(wa.relativePath)}
-                >
-                  <span className="project-card-top">
-                    <span className="project-card-name">{wa.name}</span>
-                  </span>
-                  <span className="project-card-meta">
-                    {waCounts.jobs} jobs · {waCounts.models} modelos · {waCounts.datasets} datasets
-                  </span>
-                </button>
-              );
-            })}
-
-            <button
-              className={`project-card shared ${isShared ? 'active' : ''}`}
-              onClick={() => handleSelectWorkArea('shared')}
-            >
-              <span className="project-card-top">
-                <span className="project-card-name">Biblioteca Compartilhada</span>
-              </span>
-              <span className="project-card-meta">
-                {sharedModels.length} modelo(s) para todos os jobs
-              </span>
-            </button>
-          </nav>
+          <div className="sidebar-create">
+            {activeArea === 'jobs' && !drillPath && (
+              <button
+                className="btn btn-primary"
+                onClick={() => setNewPrompt({ mode: 'training', parentRel: 'jobs' })}
+                style={{ width: '100%' }}
+              >
+                <Plus size={12} />
+                Novo Job
+              </button>
+            )}
+            {activeArea === 'models' && !drillPath && (
+              <button
+                className="btn btn-primary"
+                onClick={() => setNewPrompt({ mode: 'model', parentRel: 'models' })}
+                style={{ width: '100%' }}
+              >
+                <Plus size={12} />
+                Novo Modelo
+              </button>
+            )}
+            {activeArea === 'datasets' && !drillPath && (
+              <button
+                className="btn btn-primary"
+                onClick={() => setNewPrompt({ mode: 'dataset', parentRel: 'datasets' })}
+                style={{ width: '100%' }}
+              >
+                <Plus size={12} />
+                Novo Dataset
+              </button>
+            )}
+            {drillPath && (
+              <button
+                className="btn"
+                onClick={() => setNewPrompt({ mode: 'folder', parentRel: drillPath! })}
+                style={{ width: '100%' }}
+              >
+                <FolderPlus size={12} />
+                Nova Pasta
+              </button>
+            )}
+          </div>
 
           <div className="sidebar-footer">
             <span className="sidebar-label">Projeto</span>
             <strong>{project.name}</strong>
             <span className="mono">{project.path}</span>
             <span>
-              {runs.length} runs · {workAreas.length} área(s)
+              {runs.length} runs · {counts.jobs} jobs · {counts.models} modelos · {counts.datasets}{' '}
+              datasets
             </span>
           </div>
         </aside>
@@ -473,7 +446,9 @@ export function ProjectHome({
             <div style={{ minWidth: 0 }}>
               <div className="page-title-row">
                 <h1 className="page-title">
-                  {isShared ? 'Biblioteca Compartilhada' : activeWorkArea?.name}
+                  {drillNode
+                    ? `${drillNode.name} / ${AREA_META[activeArea].label}`
+                    : AREA_META[activeArea].label}
                 </h1>
                 {pythonStatus && (
                   <span className="badge">
@@ -482,330 +457,63 @@ export function ProjectHome({
                 )}
               </div>
               <p className="page-desc">
-                {isShared
-                  ? 'Arquiteturas reutilizáveis disponíveis para todos os jobs do projeto.'
-                  : `${activeWorkArea?.relativePath ?? ''} · ${counts.jobs} jobs · ${counts.models} modelos · ${counts.datasets} datasets`}
+                {drillNode
+                  ? `${drillNode.relativePath} · ${filteredItems.length} item(s)`
+                  : `${counts.jobs} jobs · ${counts.models} modelos · ${counts.datasets} datasets`}
               </p>
-            </div>
-
-            <div className="page-actions">
-              {isShared ? (
-                <button
-                  className="btn btn-primary"
-                  onClick={() => setNewPrompt({ mode: 'model', parentRel: SHARED_PATH })}
-                >
-                  <Plus size={13} />
-                  Novo Modelo
-                </button>
-              ) : (
-                <button
-                  className="btn btn-primary"
-                  onClick={() =>
-                    setNewPrompt({ mode: 'training', parentRel: `${selectedPath}/jobs` })
-                  }
-                >
-                  <Plus size={13} />
-                  Novo Job
-                </button>
-              )}
             </div>
           </header>
 
-          {isShared ? (
-            <section className="area-panel">
-              <div className="action-cards">
-                <article className="action-card">
-                  <div className="action-card-title">
-                    <Boxes size={16} color="var(--node-conv)" />
-                    Arquitetura reutilizável
-                  </div>
-                  <p className="action-card-text">
-                    Um modelo salvo em <code>shared/models</code> fica disponível para todos os jobs
-                    do projeto através de um nó Model Ref.
-                  </p>
-                  <button
-                    className="btn"
-                    onClick={() => setNewPrompt({ mode: 'model', parentRel: SHARED_PATH })}
-                  >
-                    <Plus size={12} />
-                    Novo Modelo
-                  </button>
-                </article>
-
-                <article className="action-card">
-                  <div className="action-card-title">
-                    <Layers size={16} color="var(--accent)" />
-                    Áreas do projeto
-                  </div>
-                  <p className="action-card-text">
-                    Cada área mantém seus próprios modelos, jobs e datasets, e compartilha os
-                    modelos desta biblioteca.
-                  </p>
-                  <button
-                    className="btn"
-                    onClick={() => handleSelectWorkArea(workAreas[0]?.relativePath ?? 'shared')}
-                  >
-                    <FolderPlus size={12} />
-                    Ver área do projeto
-                  </button>
-                </article>
-              </div>
-
-              <div className="data-table-wrap">
-                <div className="table-toolbar">
-                  <div className="search-input-wrap">
-                    <Search size={13} />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Filtrar modelos compartilhados..."
-                      aria-label="Filtrar modelos compartilhados"
-                    />
-                  </div>
-                  <span className="table-toolbar-meta">{filteredItems.length} modelo(s)</span>
+          {activeArea === 'jobs' && !drillPath && (
+            <div className="summary-grid">
+              <article className="summary-card">
+                <div className="summary-label">
+                  Jobs no projeto
+                  <PlayCircle size={16} color="var(--accent)" />
                 </div>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Modelo</th>
-                      <th>Tipo</th>
-                      <th>Caminho</th>
-                      <th style={{ textAlign: 'right' }}>Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredItems.length === 0 ? (
-                      <tr>
-                        <td colSpan={4}>
-                          <p className="empty-state">
-                            Nenhum modelo compartilhado ainda. Crie uma arquitetura para reutilizar
-                            entre jobs.
-                          </p>
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredItems.map((item) => (
-                        <tr key={item.relativePath}>
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              {itemIcon(item)}
-                              <span className="cell-title">{item.name}</span>
-                            </div>
-                          </td>
-                          <td>{itemTypeLabel(item)}</td>
-                          <td className="cell-sub">{item.relativePath}</td>
-                          <td>
-                            <div className="cell-actions">
-                              <button className="btn" onClick={() => onOpenFlow(item.relativePath)}>
-                                <Boxes size={11} />
-                                Abrir
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ) : (
-            <>
-              <div className="area-tabs" role="tablist" aria-label="Áreas do projeto">
-                {(['jobs', 'models', 'datasets'] as const).map((area) => {
-                  const Icon = AREA_META[area].icon;
-                  return (
-                    <button
-                      key={area}
-                      role="tab"
-                      aria-selected={activeArea === area}
-                      className={`area-tab ${activeArea === area ? 'active' : ''}`}
-                      onClick={() => handleSelectArea(area)}
-                    >
-                      <Icon size={16} />
-                      {AREA_META[area].label}
-                      <span className="count-pill">{counts[area]}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                <div className="summary-value">
+                  {counts.jobs} {counts.jobs === 1 ? 'job' : 'jobs'}
+                </div>
+                <div className="summary-sub">{scopedRuns.length} run(s) registrados</div>
+              </article>
 
-              <section className="area-panel">
-                {drillNode && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <button className="btn" onClick={() => setDrillPath(null)}>
-                      ← Voltar para {AREA_META[activeArea].label}
-                    </button>
-                    <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                      {drillNode.relativePath}
-                    </span>
-                  </div>
-                )}
+              <article className="summary-card">
+                <div className="summary-label">
+                  Melhor Acurácia (Val)
+                  <Layers size={16} color="var(--success)" />
+                </div>
+                <div className="summary-value">
+                  {bestRun?.finalAccuracy != null
+                    ? `${(bestRun.finalAccuracy * 100).toFixed(1)}%`
+                    : '—'}
+                </div>
+                <div className="summary-sub">{bestRun?.flowName ?? 'Nenhum run concluído'}</div>
+              </article>
 
-                {activeArea === 'jobs' && (
-                  <>
-                    <div className="summary-grid">
-                      <article className="summary-card">
-                        <div className="summary-label">
-                          Jobs no projeto
-                          <PlayCircle size={16} color="var(--accent)" />
-                        </div>
-                        <div className="summary-value">
-                          {counts.jobs} {counts.jobs === 1 ? 'job' : 'jobs'}
-                        </div>
-                        <div className="summary-sub">{scopedRuns.length} run(s) registrados</div>
-                      </article>
-
-                      <article className="summary-card">
-                        <div className="summary-label">
-                          Melhor Acurácia (Val)
-                          <Layers size={16} color="var(--success)" />
-                        </div>
-                        <div className="summary-value">
-                          {bestRun?.finalAccuracy != null
-                            ? `${(bestRun.finalAccuracy * 100).toFixed(1)}%`
-                            : '—'}
-                        </div>
-                        <div className="summary-sub">
-                          {bestRun?.flowName ?? 'Nenhum run concluído'}
-                        </div>
-                      </article>
-
-                      <article className="summary-card">
-                        <div className="summary-label">
-                          Computação Registrada
-                          <Clock size={16} color="var(--muted)" />
-                        </div>
-                        <div className="summary-value">{formatDuration(totalDuration)}</div>
-                        <div className="summary-sub">{completedRuns.length} run(s) concluídos</div>
-                      </article>
-                    </div>
-
-                    <div className="data-table-wrap">
-                      <div className="table-toolbar">
-                        <div className="search-input-wrap">
-                          <Search size={13} />
-                          <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Filtrar jobs por nome ou caminho..."
-                            aria-label="Filtrar jobs"
-                          />
-                        </div>
-                        <span className="table-toolbar-meta">
-                          {filteredItems.length} de {counts.jobs} jobs
-                        </span>
-                      </div>
-                      <table className="data-table">
-                        <thead>{jobTableHeaders}</thead>
-                        <tbody>{renderRows('jobs')}</tbody>
-                      </table>
-                    </div>
-                  </>
-                )}
-
-                {activeArea === 'models' && (
-                  <>
-                    <div className="action-cards">
-                      <article className="action-card">
-                        <div className="action-card-title">
-                          <Boxes size={16} color="var(--node-conv)" />
-                          Nova arquitetura
-                        </div>
-                        <p className="action-card-text">
-                          Crie um fluxo <code>.model.vai.json</code> reutilizável e referencie-o em
-                          jobs de treino.
-                        </p>
-                        <button
-                          className="btn btn-primary"
-                          onClick={() =>
-                            setNewPrompt({ mode: 'model', parentRel: `${selectedPath}/models` })
-                          }
-                        >
-                          <Plus size={12} />
-                          Novo Modelo
-                        </button>
-                      </article>
-
-                      <article className="action-card">
-                        <div className="action-card-title">
-                          <Layers size={16} color="var(--accent)" />
-                          Biblioteca compartilhada
-                        </div>
-                        <p className="action-card-text">
-                          Importe arquiteturas mantidas em <code>shared/models</code> e use-as em
-                          qualquer área do projeto.
-                        </p>
-                        <button className="btn" onClick={() => handleSelectWorkArea('shared')}>
-                          <Layers size={12} />
-                          Abrir biblioteca
-                        </button>
-                      </article>
-                    </div>
-
-                    <div className="data-table-wrap">
-                      <div className="table-toolbar">
-                        <div className="search-input-wrap">
-                          <Search size={13} />
-                          <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Filtrar modelos..."
-                            aria-label="Filtrar modelos"
-                          />
-                        </div>
-                        <span className="table-toolbar-meta">
-                          {filteredItems.length} de {counts.models} modelos
-                        </span>
-                      </div>
-                      <table className="data-table">
-                        <thead>{otherTableHeaders}</thead>
-                        <tbody>{renderRows('models')}</tbody>
-                      </table>
-                    </div>
-                  </>
-                )}
-
-                {activeArea === 'datasets' && (
-                  <div className="data-table-wrap">
-                    <div className="table-toolbar">
-                      <div className="search-input-wrap">
-                        <Search size={13} />
-                        <input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Filtrar datasets..."
-                          aria-label="Filtrar datasets"
-                        />
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span className="table-toolbar-meta">
-                          {filteredItems.length} de {counts.datasets} datasets
-                        </span>
-                        <button
-                          className="btn btn-primary"
-                          onClick={() =>
-                            setNewPrompt({ mode: 'dataset', parentRel: `${selectedPath}/datasets` })
-                          }
-                        >
-                          <Plus size={12} />
-                          Novo Dataset
-                        </button>
-                      </div>
-                    </div>
-                    <table className="data-table">
-                      <thead>{otherTableHeaders}</thead>
-                      <tbody>{renderRows('datasets')}</tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            </>
+              <article className="summary-card">
+                <div className="summary-label">
+                  Computação Registrada
+                  <Clock size={16} color="var(--muted)" />
+                </div>
+                <div className="summary-value">{formatDuration(totalDuration)}</div>
+                <div className="summary-sub">{completedRuns.length} run(s) concluídos</div>
+              </article>
+            </div>
           )}
+
+          <div className="data-table-wrap">
+            <div className="table-toolbar">
+              <span className="table-toolbar-meta">
+                {drillPath
+                  ? `${filteredItems.length} itens em ${drillNode?.name}`
+                  : `${filteredItems.length} de ${counts[activeArea]} ${AREA_META[activeArea].label.toLowerCase()}`}
+              </span>
+            </div>
+            <table className="data-table">
+              <thead>{activeArea === 'jobs' ? jobTableHeaders : otherTableHeaders}</thead>
+              <tbody>{renderRows(activeArea)}</tbody>
+            </table>
+          </div>
         </main>
       </div>
 

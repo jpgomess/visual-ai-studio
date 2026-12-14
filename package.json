@@ -2,7 +2,7 @@
   "name": "visual-ai-studio",
   "version": "0.1.0",
   "description": "No-code visual programming desktop app for creating and training AI models",
-  "main": "dist-electron/main.js",
+  "main": "dist-electron/electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && tsc -p tsconfig.electron.json && electron .\"",
     "build": "tsc -p tsconfig.json && vite build && tsc -p tsconfig.electron.json",

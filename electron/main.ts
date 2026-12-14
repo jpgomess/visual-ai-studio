@@ -24,8 +24,22 @@ import {
 } from './projectStore';
 
 let mainWindow: BrowserWindow | null = null;
+const flowWindows = new Map<string, BrowserWindow>();
 let trainingProcess: ChildProcessWithoutNullStreams | null = null;
 let simulationTimer: NodeJS.Timeout | null = null;
+
+async function waitForServer(url: string, maxRetries = 60): Promise<void> {
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      const response = await fetch(url, { method: 'GET' });
+      if (response.ok || response.status < 500) return;
+    } catch {
+      // ignore, retry
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Server not ready after ${maxRetries} retries: ${url}`);
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -42,11 +56,63 @@ function createWindow() {
     },
   });
 
+  const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
   if (process.env.VITE_DEV_SERVER_URL || !app.isPackaged) {
-    mainWindow.loadURL('http://localhost:5173');
+    waitForServer(devUrl)
+      .then(() => mainWindow!.loadURL(devUrl))
+      .catch((err) => {
+        console.error('Failed to load dev server:', err);
+        mainWindow!.loadURL(devUrl); // fallback
+      });
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+    mainWindow!.loadFile(path.join(__dirname, '../../dist/index.html'));
   }
+}
+
+async function createFlowWindow(projectPath: string, flowRelativePath: string, flowName: string) {
+  const key = `${projectPath}|${flowRelativePath}`;
+  const existing = flowWindows.get(key);
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    return existing;
+  }
+
+  const win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1000,
+    minHeight: 700,
+    backgroundColor: '#f9f9ff',
+    title: `Visual AI Studio — ${flowName}`,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+    show: false,
+  });
+
+  win.once('ready-to-show', () => {
+    win.show();
+    win.focus();
+  });
+
+  win.on('closed', () => {
+    flowWindows.delete(key);
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
+  const baseUrl = process.env.VITE_DEV_SERVER_URL
+    ? process.env.VITE_DEV_SERVER_URL
+    : `file://${path.join(__dirname, '../../dist/index.html').replace(/\\/g, '/')}`;
+  const url = new URL(devUrl);
+  url.hash = `/flow/${encodeURIComponent(projectPath)}|${encodeURIComponent(flowRelativePath)}`;
+
+  await waitForServer(devUrl);
+  win.loadURL(url.toString());
+
+  flowWindows.set(key, win);
+  return win;
 }
 
 app.whenReady().then(() => {
@@ -174,6 +240,14 @@ ipcMain.handle(
   'project:saveFlow',
   (_e, projectPath: string, relativePath: string, doc: FlowDocument) =>
     saveFlow(projectPath, relativePath, doc),
+);
+
+ipcMain.handle(
+  'flow:open',
+  async (_e, projectPath: string, flowRelativePath: string, flowName: string) => {
+    await createFlowWindow(projectPath, flowRelativePath, flowName);
+    return { success: true };
+  },
 );
 
 // Runs Persistence
