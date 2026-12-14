@@ -11,7 +11,7 @@ interface RunsModalProps {
 }
 
 function CompareChart({ runs, metric }: { runs: RunRecord[]; metric: 'valLoss' | 'valAccuracy' }) {
-  const colors = ['#3b82f6', '#10b981', '#f59e0b'];
+  const colors = ['#00366f', '#2d7a5e', '#8c5000'];
   const width = 400;
   const height = 130;
 
@@ -156,7 +156,7 @@ export function RunsModal({
                     const checked = selectedIds.includes(r.id);
                     const colorIdx = selectedIds.indexOf(r.id);
                     const badgeColor =
-                      colorIdx === 0 ? '#3b82f6' : colorIdx === 1 ? '#10b981' : 'transparent';
+                      colorIdx === 0 ? '#00366f' : colorIdx === 1 ? '#2d7a5e' : 'transparent';
                     return (
                       <div
                         key={r.id}
@@ -287,6 +287,7 @@ export function RunsModal({
                   border: '1px solid var(--border)',
                   borderRadius: 8,
                   padding: 12,
+                  fontFamily: 'var(--font-mono)',
                   fontSize: 12,
                   overflow: 'auto',
                   maxHeight: 420,

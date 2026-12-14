@@ -11,10 +11,19 @@
   - Immutable Run history (`runs/<runId>/run.json`, `best.pt`, `last.pt`), side-by-side Run comparison, Inference runner, and standalone PyTorch `.py` export (`pytorchCodegen.ts`).
 - **v0.3 — Work Areas & Studio Shell** (in progress):
   - `ProjectHome` dashboard and `FlowEditor` split out of the monolithic `App.tsx`.
-  - Work areas: `workareas/<name>/{models,jobs,datasets}` plus `shared/models` (ADR-0002).
+  - Work areas: `projetos/<name>/{models,jobs,datasets}` plus `shared/models` (ADR-0002).
   - Work-area scaffolding in `projectStore.ts`; project home is the default view after opening a project.
+  - Project home rebuilt as master-detail: `Projetos` tree sidebar, Jobs / Modelos / Datasets tabs, selection-scoped run table, and creation modals instead of inline bars.
+  - Disk root renamed `workareas/` → `projetos/`; older projects migrate on open and rewrite `workareas/` paths (ADR-0002 amendment).
 
 ## Planned (Next Milestones)
+
+### Milestone 0 — SynthGraph redesign (next)
+
+- Adopt the light SynthGraph tokens and the Archivo / Lato / Source Code Pro stack from [`DESIGN.md`](../DESIGN.md).
+- Project home: project sidebar with project cards, Jobs / Modelos / Datasets tabs, summary cards and data tables.
+- Job canvas: component library grouped by node category, 40 px canvas sub-toolbar and a structured node inspector.
+- Keep `src/types/pipeline.ts` and the IPC contract unchanged during the restyle.
 
 ### Milestone 1: Richer Model & Data Inspection
 
@@ -31,7 +40,7 @@
 ### Milestone 3: Developer Experience & Packaging
 
 - **Automated Tests**: Unit tests for `shapeInference.ts`, `pytorchCodegen.ts`, and `projectStore.ts`, plus Python `pytest` for `VisualGraphModule`. `shapeInference.ts` is covered first.
-- **Legacy Project Migration**: Move top-level `models/` and `pipelines/` into `workareas/`.
+- **Legacy Project Migration**: Move top-level `models/` and `pipelines/` into `projetos/`.
 - **Electron Builder Packaging**: Windows/macOS/Linux installers (`electron-builder`) with optional bundled Python environment.
 
 ## Handoff Notes

@@ -78,7 +78,7 @@ export function TrainingPanel({
     <div className="training-section">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div className="sidebar-title" style={{ margin: 0 }}>
-          Treinamento & Métricas
+          Progresso
         </div>
         {latest && (
           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -100,14 +100,14 @@ export function TrainingPanel({
 
       <div>
         <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Loss por Época</div>
-        <MiniChart values={epochs.map((e) => e.valLoss)} color="#f59e0b" />
+        <MiniChart values={epochs.map((e) => e.valLoss)} color="#8c5000" />
       </div>
 
       <div>
         <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
           Acurácia por Época
         </div>
-        <MiniChart values={epochs.map((e) => e.valAccuracy)} color="#10b981" maxVal={1} />
+        <MiniChart values={epochs.map((e) => e.valAccuracy)} color="#2d7a5e" maxVal={1} />
       </div>
 
       {exportedModelPath && !isTraining && (

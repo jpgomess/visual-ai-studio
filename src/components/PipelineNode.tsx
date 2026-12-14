@@ -1,73 +1,12 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import {
-  Activity,
-  ArrowRightCircle,
-  Boxes,
-  Database,
-  GitMerge,
-  Grid3x3,
-  Layers,
-  Minimize2,
-  PlayCircle,
-  Plus,
-  Scissors,
-  Sliders,
-  Target,
-} from 'lucide-react';
-import type { NodeKind, PipelineNodeData } from '../types/pipeline';
-
-const HEADER_COLORS: Record<NodeKind, string> = {
-  input: '#0284c7',
-  dataset: '#0284c7',
-  preprocess: '#0ea5e9',
-  dense: '#7c3aed',
-  conv2d: '#0d9488',
-  batchnorm: '#6366f1',
-  dropout: '#ec4899',
-  flatten: '#64748b',
-  add: '#f97316',
-  concat: '#eab308',
-  output: '#d97706',
-  model_ref: '#9333ea',
-  trainer: '#059669',
-};
-
-function NodeIcon({ kind }: { kind: NodeKind }) {
-  const props = { size: 13 };
-  switch (kind) {
-    case 'input':
-      return <ArrowRightCircle {...props} />;
-    case 'dataset':
-      return <Database {...props} />;
-    case 'preprocess':
-      return <Sliders {...props} />;
-    case 'dense':
-      return <Layers {...props} />;
-    case 'conv2d':
-      return <Grid3x3 {...props} />;
-    case 'batchnorm':
-      return <Activity {...props} />;
-    case 'dropout':
-      return <Scissors {...props} />;
-    case 'flatten':
-      return <Minimize2 {...props} />;
-    case 'add':
-      return <Plus {...props} />;
-    case 'concat':
-      return <GitMerge {...props} />;
-    case 'output':
-      return <Target {...props} />;
-    case 'model_ref':
-      return <Boxes {...props} />;
-    case 'trainer':
-      return <PlayCircle {...props} />;
-  }
-}
+import type { PipelineNodeData } from '../types/pipeline';
+import { NodeIcon } from './NodeIcon';
+import { nodeAccent, nodeSpec } from './nodeVisuals';
 
 function getSummaryLines(data: PipelineNodeData): string[] {
   switch (data.kind) {
     case 'input':
-      return [`Shape entrada: [${data.shapeText}]`];
+      return ['Entrada da arquitetura'];
     case 'dataset':
       return [
         `Fonte: ${data.sourceType.toUpperCase()}`,
@@ -126,21 +65,26 @@ export function PipelineNode({ data, selected }: NodeProps) {
         nodeData._shapeError ? 'has-error' : ''
       }`}
     >
-      {showTarget && <Handle type="target" position={Position.Left} />}
-      <div className="pipeline-node-header" style={{ background: HEADER_COLORS[nodeData.kind] }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      {showTarget && <Handle type="target" position={Position.Top} />}
+      <div className="pipeline-node-header" style={{ background: nodeAccent(nodeData.kind) }}>
+        <span className="pipeline-node-title">
           <NodeIcon kind={nodeData.kind} />
           <span>{nodeData.label}</span>
-        </div>
+        </span>
+        <span className="pipeline-node-spec">{nodeSpec(nodeData)}</span>
       </div>
       <div className="pipeline-node-body">
-        {getSummaryLines(nodeData).map((line, i) => (
-          <div key={i}>{line}</div>
-        ))}
-        {nodeData._shapeLabel && <span className="shape-badge">{nodeData._shapeLabel}</span>}
-        {nodeData._shapeError && <div className="shape-error">{nodeData._shapeError}</div>}
+        <div className="pipeline-node-rows">
+          {getSummaryLines(nodeData).map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
+          {nodeData._shapeError && <div className="shape-error">{nodeData._shapeError}</div>}
+        </div>
+        {nodeData._shapeLabel && (
+          <span className="pipeline-node-shape">[{nodeData._shapeLabel}]</span>
+        )}
       </div>
-      {showSource && <Handle type="source" position={Position.Right} />}
+      {showSource && <Handle type="source" position={Position.Bottom} />}
     </div>
   );
 }

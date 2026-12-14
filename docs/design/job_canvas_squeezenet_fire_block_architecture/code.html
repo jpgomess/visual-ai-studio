@@ -1,0 +1,725 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Canvas — SynthGraph</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#1B6E3A',
+        'on-success': '#FFFFFF',
+        'success-container': '#D3F3DC',
+        'on-success-container': '#0B4622',
+        'warning': '#8C5000',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFE8CC',
+        'on-warning-container': '#5C3300',
+        'node-conv': '#1E4D8C',
+        'node-activation': '#B54937',
+        'node-pooling': '#2D7A5E',
+        'node-io': '#1A1C20',
+        'light-primary': '#00366F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1E4D8C',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#515F79',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#CFDDFD',
+        'light-on-secondary-container': '#1E2E4A',
+        'light-tertiary': '#572A00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#793D00',
+        'light-on-tertiary-container': '#FFE8D6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#1A1C20',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D9D9DF',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F3F9',
+        'light-surface-container': '#EEEDF3',
+        'light-surface-container-high': '#E8E8EE',
+        'light-surface-container-highest': '#E2E2E8',
+        'light-on-surface': '#1A1C20',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737781',
+        'light-outline-variant': '#C3C6D2',
+        'light-inverse-surface': '#1A1C20',
+        'light-inverse-on-surface': '#F0F0F6',
+        'light-inverse-primary': '#A9C7FF',
+        'dark-primary': '#A9C7FF',
+        'dark-on-primary': '#003063',
+        'dark-primary-container': '#1E4D8C',
+        'dark-on-primary-container': '#D6E3FF',
+        'dark-secondary': '#B8C7E6',
+        'dark-on-secondary': '#223149',
+        'dark-secondary-container': '#394761',
+        'dark-on-secondary-container': '#D6E3FF',
+        'dark-tertiary': '#FFB781',
+        'dark-on-tertiary': '#4E2500',
+        'dark-tertiary-container': '#793D00',
+        'dark-on-tertiary-container': '#FFDCC5',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#111318',
+        'dark-on-background': '#E2E2E8',
+        'dark-surface': '#111318',
+        'dark-surface-dim': '#111318',
+        'dark-surface-bright': '#37393E',
+        'dark-surface-container-lowest': '#0C0E12',
+        'dark-surface-container-low': '#1A1C20',
+        'dark-surface-container': '#1E2024',
+        'dark-surface-container-high': '#282A2E',
+        'dark-surface-container-highest': '#333539',
+        'dark-on-surface': '#E2E2E8',
+        'dark-surface-variant': '#434750',
+        'dark-on-surface-variant': '#C3C6D2',
+        'dark-outline': '#8D919B',
+        'dark-outline-variant': '#434750',
+        'dark-inverse-surface': '#E2E2E8',
+        'dark-inverse-on-surface': '#2F3035',
+        'dark-inverse-primary': '#335E9E',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Archivo"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&amp;family=Lato:wght@400;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .canvas-dot-grid {
+      background-image: radial-gradient(#C3C6D2 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top IDE Command Bar -->
+    <header class="h-12 bg-light-inverse-surface text-light-inverse-on-surface border-b border-light-outline-variant px-gutter-lg flex items-center justify-between gap-gutter-lg shrink-0 z-20">
+      <div class="flex items-center gap-gutter-md">
+        <a href="../project-home/ProjectHome.html" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-inverse-on-surface hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Projects</span>
+        </a>
+        <span class="h-4 w-px bg-light-outline" aria-hidden="true"></span>
+        <div class="flex items-center gap-gutter-sm">
+          <span class="w-6 h-6 rounded-sm bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">account_tree</span>
+          </span>
+          <span data-design-text-token="title-md" class="font-title text-title-md">SqueezeNet Fire-Block Architecture</span>
+        </div>
+      </div>
+
+      <!-- Center Mode Switcher (Selected Component: tabs-horizontal) -->
+      <!-- COMPONENT: tabs-horizontal -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="flex items-center">
+        <div role="tablist" aria-label="Job workspace modes" class="flex items-center gap-gutter-lg">
+          <button role="tab" id="tab-edit" aria-selected="true" aria-controls="panel-edit" tabindex="0" class="py-gutter-sm px-gutter-md border-b-2 border-light-inverse-primary text-light-inverse-on-surface transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Edit Graph</span>
+          </button>
+          <button role="tab" id="tab-training" aria-selected="false" aria-controls="panel-training" tabindex="-1" class="py-gutter-sm px-gutter-md border-b-2 border-transparent text-dark-on-surface-variant hover:text-light-inverse-on-surface transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Training</span>
+          </button>
+          <button role="tab" id="tab-evaluation" aria-selected="false" aria-controls="panel-evaluation" tabindex="-1" class="py-gutter-sm px-gutter-md border-b-2 border-transparent text-dark-on-surface-variant hover:text-light-inverse-on-surface transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Evaluation</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Global Run Actions -->
+      <div class="flex items-center gap-gutter-sm">
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant hover:bg-dark-surface-container-highest transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Validate</span>
+        </button>
+
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container hover:bg-light-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">play_arrow</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Run Training</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3-Pane IDE Body: Left Component Palette | Center Node Canvas | Right Inspector -->
+    <div id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" tabindex="0" class="flex-1 flex min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- LEFT PANEL: Categorized Draggable Components -->
+      <aside aria-label="Component Library" class="w-64 shrink-0 min-h-[1024px] bg-light-surface-container-low border-r border-light-outline-variant flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="p-gutter-md border-b border-light-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <h2 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Components</h2>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Drag to canvas</span>
+          </div>
+          <div class="relative">
+            <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-gutter-sm top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+            <input type="text" aria-label="Filter components" placeholder="Filter layers &amp; ops..." class="w-full pl-8 pr-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+          </div>
+        </div>
+
+        <div class="p-gutter-md flex flex-col gap-gutter-lg overflow-y-auto">
+          <!-- Category: IO & Data -->
+          <section class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs px-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-node-io" aria-hidden="true"></span>
+              <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">IO &amp; Data</h3>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-io" aria-hidden="true">input</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">ImageInput</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-io" aria-hidden="true">transform</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Augmentation</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Category: Convolution & Linear -->
+          <section class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs px-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-node-conv" aria-hidden="true"></span>
+              <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Convolution &amp; Linear</h3>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-conv" aria-hidden="true">grid_on</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Conv2D</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-conv" aria-hidden="true">layers</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">DepthwiseConv2D</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-conv" aria-hidden="true">tune</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">BatchNorm2D</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-conv" aria-hidden="true">view_column</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Linear / Affine</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Category: Activation & Merge -->
+          <section class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs px-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-node-activation" aria-hidden="true"></span>
+              <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Activation &amp; Merge</h3>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-activation" aria-hidden="true">show_chart</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">ReLU</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-activation" aria-hidden="true">merge</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Concat</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-activation" aria-hidden="true">add_circle</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Elementwise Add</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Category: Pooling & Loss -->
+          <section class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-xs px-gutter-xs">
+              <span class="w-2 h-2 rounded-full bg-node-pooling" aria-hidden="true"></span>
+              <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Pooling &amp; Loss</h3>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-pooling" aria-hidden="true">compress</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">MaxPool2D</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-pooling" aria-hidden="true">filter_center_focus</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">GlobalAvgPool</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+              <div draggable="true" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary cursor-grab transition-colors duration-state-change ease-state-change">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-[16px] text-node-pooling" aria-hidden="true">calculate</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">CrossEntropyLoss</span>
+                </div>
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant" aria-hidden="true">drag_indicator</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- CENTER CANVAS: Layer-by-Layer Architecture Graph -->
+      <main class="flex-1 flex flex-col bg-light-surface-container-lowest overflow-hidden">
+        <!-- Canvas Sub-toolbar -->
+        <div class="h-10 px-gutter-lg bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-md shrink-0">
+          <div class="flex items-center gap-gutter-xs">
+            <button type="button" aria-label="Undo" class="w-7 h-7 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">undo</span>
+            </button>
+            <button type="button" aria-label="Redo" class="w-7 h-7 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">redo</span>
+            </button>
+            <span class="h-4 w-px bg-light-outline-variant mx-gutter-xs" aria-hidden="true"></span>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">account_tree</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Auto-Arrange</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-gutter-md">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">18 layers · 1.24M params</span>
+            <div class="flex items-center gap-gutter-xs border-l border-light-outline-variant pl-gutter-md">
+              <button type="button" aria-label="Zoom out" class="w-6 h-6 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">zoom_out</span>
+              </button>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">100%</span>
+              <button type="button" aria-label="Zoom in" class="w-6 h-6 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">zoom_in</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Graph Area -->
+        <div class="flex-1 canvas-dot-grid p-gutter-xl overflow-auto flex flex-col items-center justify-start gap-gutter-xs">
+
+          <!-- Node 1: ImageInput -->
+          <button type="button" data-node-id="input" class="graph-node w-64 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+            <div class="px-gutter-md py-gutter-xs bg-node-io text-light-on-primary flex items-center justify-between">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">ImageInput</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm opacity-80">IO</span>
+            </div>
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">ImageNet-100 Subset</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">3, 224, 224</span>
+            </div>
+          </button>
+
+          <!-- Connector -->
+          <div class="flex flex-col items-center">
+            <div class="w-px h-5 bg-light-outline"></div>
+            <span class="material-symbols-outlined text-[14px] text-light-outline -mt-1.5" aria-hidden="true">arrow_drop_down</span>
+          </div>
+
+          <!-- Node 2: Conv2D_1 -->
+          <button type="button" data-node-id="conv1" class="graph-node w-64 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+            <div class="px-gutter-md py-gutter-xs bg-node-conv text-light-on-primary flex items-center justify-between">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Conv2D_1</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm opacity-90">7×7, s2</span>
+            </div>
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">64 filters · ReLU</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">64, 112, 112</span>
+            </div>
+          </button>
+
+          <!-- Connector -->
+          <div class="flex flex-col items-center">
+            <div class="w-px h-5 bg-light-outline"></div>
+            <span class="material-symbols-outlined text-[14px] text-light-outline -mt-1.5" aria-hidden="true">arrow_drop_down</span>
+          </div>
+
+          <!-- Node 3: MaxPool2D_1 -->
+          <button type="button" data-node-id="pool1" class="graph-node w-64 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+            <div class="px-gutter-md py-gutter-xs bg-node-pooling text-light-on-primary flex items-center justify-between">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">MaxPool2D_1</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">3×3, s2</span>
+            </div>
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Spatial downsample</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">64, 56, 56</span>
+            </div>
+          </button>
+
+          <!-- Connector -->
+          <div class="flex flex-col items-center">
+            <div class="w-px h-5 bg-light-outline"></div>
+            <span class="material-symbols-outlined text-[14px] text-light-outline -mt-1.5" aria-hidden="true">arrow_drop_down</span>
+          </div>
+
+          <!-- Node 4: Fire2_Squeeze -->
+          <button type="button" data-node-id="squeeze" class="graph-node w-64 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+            <div class="px-gutter-md py-gutter-xs bg-node-conv text-light-on-primary flex items-center justify-between">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">fire2_squeeze1x1</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">1×1, s1</span>
+            </div>
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">16 squeeze filters</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">16, 56, 56</span>
+            </div>
+          </button>
+
+          <!-- Branching SVG Split -->
+          <svg class="w-80 h-8 shrink-0" viewBox="0 0 320 32" fill="none" aria-hidden="true">
+            <path d="M160 0 V12 C160 16 156 16 152 16 H84 C80 16 76 20 76 24 V32" stroke="#737781" stroke-width="1.5"></path>
+            <path d="M160 0 V12 C160 16 164 16 168 16 H236 C240 16 244 20 244 24 V32" stroke="#737781" stroke-width="1.5"></path>
+          </svg>
+
+          <!-- Parallel Expand Branches -->
+          <div class="grid grid-cols-2 gap-gutter-xl items-start">
+            <!-- Left Branch: 1x1 Expand -->
+            <div class="flex flex-col items-center gap-gutter-xs">
+              <button type="button" data-node-id="expand1x1" class="graph-node w-56 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+                <div class="px-gutter-md py-gutter-xs bg-node-conv text-light-on-primary flex items-center justify-between">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">fire2_expand1x1</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">1×1</span>
+                </div>
+                <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">64 filters</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">64, 56, 56</span>
+                </div>
+              </button>
+              <div class="w-px h-4 bg-light-outline"></div>
+              <button type="button" data-node-id="relu1" class="graph-node w-56 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+                <div class="px-gutter-md py-gutter-xs bg-node-activation text-light-on-primary flex items-center justify-between">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">fire2_relu_1x1</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">ReLU</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- Right Branch: 3x3 Expand (Selected Node) -->
+            <div class="flex flex-col items-center gap-gutter-xs">
+              <button type="button" data-node-id="expand3x3" class="graph-node w-56 text-left rounded bg-light-surface-container-lowest border-2 border-light-primary ring-2 ring-light-secondary-container transition-colors duration-state-change ease-state-change overflow-hidden">
+                <div class="px-gutter-md py-gutter-xs bg-node-conv text-light-on-primary flex items-center justify-between">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">fire2_expand3x3</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">3×3</span>
+                </div>
+                <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">64 filters</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">64, 56, 56</span>
+                </div>
+              </button>
+              <div class="w-px h-4 bg-light-outline"></div>
+              <button type="button" data-node-id="relu3" class="graph-node w-56 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+                <div class="px-gutter-md py-gutter-xs bg-node-activation text-light-on-primary flex items-center justify-between">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg">fire2_relu_3x3</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">ReLU</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Merging SVG Join -->
+          <svg class="w-80 h-8 shrink-0" viewBox="0 0 320 32" fill="none" aria-hidden="true">
+            <path d="M76 0 V8 C76 12 80 16 84 16 H152 C156 16 160 20 160 24 V32" stroke="#737781" stroke-width="1.5"></path>
+            <path d="M244 0 V8 C244 12 240 16 236 16 H168 C164 16 160 20 160 24 V32" stroke="#737781" stroke-width="1.5"></path>
+          </svg>
+
+          <!-- Node 7: Fire2_Concat -->
+          <button type="button" data-node-id="concat" class="graph-node w-64 text-left rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change ease-state-change overflow-hidden">
+            <div class="px-gutter-md py-gutter-xs bg-node-activation text-light-on-primary flex items-center justify-between">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">fire2_concat</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">axis=1</span>
+            </div>
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Depth concatenation</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">128, 56, 56</span>
+            </div>
+          </button>
+
+        </div>
+      </main>
+
+      <!-- RIGHT PANEL: Node Parameters & Instructions -->
+      <aside id="inspector-panel" aria-label="Node Inspector" class="w-80 shrink-0 min-h-[1024px] bg-light-surface-container-low border-l border-light-outline-variant flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <!-- Inspector Header -->
+        <div class="p-gutter-lg border-b border-light-outline-variant bg-light-surface-container-lowest flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-sm">
+              <span id="insp-badge" data-design-text-token="mono-sm" class="px-gutter-sm py-0.5 rounded-sm bg-node-conv text-light-on-primary font-mono text-mono-sm">Conv2D</span>
+              <h2 id="insp-title" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">fire2_expand3x3</h2>
+            </div>
+            <p id="insp-shape" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">Out: (N, 64, 56, 56)</p>
+          </div>
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close inspector" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-on-surface-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <!-- Parameters Section -->
+        <div class="p-gutter-lg border-b border-light-outline-variant flex flex-col gap-gutter-md">
+          <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Parameters</h3>
+
+          <div id="insp-params" class="flex flex-col gap-gutter-sm">
+            <div class="grid grid-cols-2 items-center gap-gutter-sm">
+              <label for="param-name" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Layer Name</label>
+              <input id="param-name" type="text" value="fire2_expand3x3" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface focus:border-light-primary focus:ring-0">
+            </div>
+
+            <div class="grid grid-cols-2 items-center gap-gutter-sm">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Input Shape</span>
+              <span id="param-inshape" data-design-text-token="mono-sm" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container font-mono text-mono-sm text-light-on-surface-variant tabular-nums">16, 56, 56</span>
+            </div>
+
+            <div class="grid grid-cols-2 items-center gap-gutter-sm">
+              <label for="param-filters" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Out Filters</label>
+              <input id="param-filters" type="text" value="64" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-0">
+            </div>
+
+            <div class="grid grid-cols-2 items-center gap-gutter-sm">
+              <label for="param-kernel" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Kernel Size</label>
+              <input id="param-kernel" type="text" value="3, 3" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-0">
+            </div>
+
+            <div class="grid grid-cols-2 items-center gap-gutter-sm">
+              <label for="param-stride" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Stride</label>
+              <input id="param-stride" type="text" value="1, 1" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface tabular-nums focus:border-light-primary focus:ring-0">
+            </div>
+
+            <div class="grid grid-cols-2 items-center gap-gutter-sm">
+              <label for="param-padding" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Padding</label>
+              <select id="param-padding" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface focus:border-light-primary focus:ring-0">
+                <option selected>same (1, 1)</option>
+                <option>valid (0, 0)</option>
+                <option>custom</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-2 items-center gap-gutter-sm">
+              <label for="param-init" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Initializer</label>
+              <select id="param-init" class="px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface focus:border-light-primary focus:ring-0">
+                <option selected>kaiming_normal</option>
+                <option>xavier_uniform</option>
+                <option>zeros</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Instructions & Documentation Section -->
+        <div class="p-gutter-lg flex flex-col gap-gutter-md">
+          <h3 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Instructions &amp; Documentation</h3>
+
+          <p id="insp-doc" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface text-pretty">
+            Applies a 2D spatial convolution over the squeezed 16-channel tensor using learnable 3×3 kernels to capture local spatial patterns.
+          </p>
+
+          <div class="p-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">Researcher Tip</span>
+            <p id="insp-tip" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              Keep padding set to same (1, 1) so the 1×1 and 3×3 expand branches output identical spatial dimensions (56×56) before Concat.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const nodeSpecs = {
+        input: {
+          badge: 'ImageInput',
+          title: 'ImageNet-100 Input',
+          shape: 'Out: (N, 3, 224, 224)',
+          inshape: 'Dataset Stream',
+          filters: '3',
+          kernel: '—',
+          stride: '—',
+          doc: 'Streams normalized RGB tensors from the selected project dataset into the computation graph.',
+          tip: 'Ensure dataset split ratios are configured in the Datasets tab before launching training.'
+        },
+        conv1: {
+          badge: 'Conv2D',
+          title: 'Conv2D_1',
+          shape: 'Out: (N, 64, 112, 112)',
+          inshape: '3, 224, 224',
+          filters: '64',
+          kernel: '7, 7',
+          stride: '2, 2',
+          doc: 'Initial stem convolution that extracts low-level edge and texture features while halving spatial resolution.',
+          tip: 'A 7×7 kernel with stride 2 quickly reduces compute cost for downstream Fire modules.'
+        },
+        pool1: {
+          badge: 'MaxPool2D',
+          title: 'MaxPool2D_1',
+          shape: 'Out: (N, 64, 56, 56)',
+          inshape: '64, 112, 112',
+          filters: '64',
+          kernel: '3, 3',
+          stride: '2, 2',
+          doc: 'Downsamples spatial feature maps by taking the maximum activation within each 3×3 window.',
+          tip: 'Reduces memory footprint by 4× without adding learnable parameters.'
+        },
+        squeeze: {
+          badge: 'Conv2D',
+          title: 'fire2_squeeze1x1',
+          shape: 'Out: (N, 16, 56, 56)',
+          inshape: '64, 56, 56',
+          filters: '16',
+          kernel: '1, 1',
+          stride: '1, 1',
+          doc: 'Bottleneck 1×1 convolution that compresses channel depth from 64 down to 16 before the parallel expand branches.',
+          tip: 'Keeping squeeze channels <= 1/4 of expand channels is key to SqueezeNet parameter efficiency.'
+        },
+        expand1x1: {
+          badge: 'Conv2D',
+          title: 'fire2_expand1x1',
+          shape: 'Out: (N, 64, 56, 56)',
+          inshape: '16, 56, 56',
+          filters: '64',
+          kernel: '1, 1',
+          stride: '1, 1',
+          doc: 'Pointwise 1×1 convolution branch that mixes cross-channel information from the squeezed representation.',
+          tip: 'Pairs with the 3×3 branch to balance parameter count and receptive field.'
+        },
+        expand3x3: {
+          badge: 'Conv2D',
+          title: 'fire2_expand3x3',
+          shape: 'Out: (N, 64, 56, 56)',
+          inshape: '16, 56, 56',
+          filters: '64',
+          kernel: '3, 3',
+          stride: '1, 1',
+          doc: 'Applies a 2D spatial convolution over the squeezed 16-channel tensor using learnable 3×3 kernels to capture local spatial patterns.',
+          tip: 'Keep padding set to same (1, 1) so the 1×1 and 3×3 expand branches output identical spatial dimensions (56×56) before Concat.'
+        },
+        concat: {
+          badge: 'Concat',
+          title: 'fire2_concat',
+          shape: 'Out: (N, 128, 56, 56)',
+          inshape: '64+64, 56, 56',
+          filters: '128',
+          kernel: '—',
+          stride: '—',
+          doc: 'Concatenates the 1×1 and 3×3 expand branch outputs along the channel axis (axis=1).',
+          tip: 'Both incoming tensors must match in height and width.'
+        }
+      };
+
+      const nodes = document.querySelectorAll('.graph-node');
+      nodes.forEach((node) => {
+        node.addEventListener('click', () => {
+          const id = node.getAttribute('data-node-id');
+          const spec = nodeSpecs[id];
+          if (!spec) return;
+
+          nodes.forEach((n) => {
+            n.classList.remove('border-2', 'border-light-primary', 'ring-2', 'ring-light-secondary-container');
+            n.classList.add('border', 'border-light-outline-variant');
+          });
+          node.classList.remove('border', 'border-light-outline-variant');
+          node.classList.add('border-2', 'border-light-primary', 'ring-2', 'ring-light-secondary-container');
+
+          document.getElementById('insp-badge').textContent = spec.badge;
+          document.getElementById('insp-title').textContent = spec.title;
+          document.getElementById('insp-shape').textContent = spec.shape;
+          document.getElementById('param-name').value = spec.title;
+          document.getElementById('param-inshape').textContent = spec.inshape;
+          document.getElementById('param-filters').value = spec.filters;
+          document.getElementById('param-kernel').value = spec.kernel;
+          document.getElementById('param-stride').value = spec.stride;
+          document.getElementById('insp-doc').textContent = spec.doc;
+          document.getElementById('insp-tip').textContent = spec.tip;
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

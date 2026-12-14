@@ -38,6 +38,12 @@ declare global {
       readFlow: (projectPath: string, relativePath: string) => Promise<FlowDocument>;
       saveFlow: (projectPath: string, relativePath: string, doc: FlowDocument) => Promise<void>;
 
+      openFlowWindow: (
+        projectPath: string,
+        flowRelativePath: string,
+        flowName: string,
+      ) => Promise<{ success: boolean }>;
+
       listRuns: (projectPath: string, flowRelativePath?: string) => Promise<RunRecord[]>;
       saveRun: (projectPath: string, run: RunRecord) => Promise<void>;
 

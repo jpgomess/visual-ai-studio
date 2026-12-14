@@ -1,0 +1,768 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Home — SynthGraph</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#1B6E3A',
+        'on-success': '#FFFFFF',
+        'success-container': '#D3F3DC',
+        'on-success-container': '#0B4622',
+        'warning': '#8C5000',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFE8CC',
+        'on-warning-container': '#5C3300',
+        'node-conv': '#1E4D8C',
+        'node-activation': '#B54937',
+        'node-pooling': '#2D7A5E',
+        'node-io': '#1A1C20',
+        'light-primary': '#00366F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1E4D8C',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#515F79',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#CFDDFD',
+        'light-on-secondary-container': '#1E2E4A',
+        'light-tertiary': '#572A00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#793D00',
+        'light-on-tertiary-container': '#FFE8D6',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#1A1C20',
+        'light-surface': '#F9F9FF',
+        'light-surface-dim': '#D9D9DF',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F3F3F9',
+        'light-surface-container': '#EEEDF3',
+        'light-surface-container-high': '#E8E8EE',
+        'light-surface-container-highest': '#E2E2E8',
+        'light-on-surface': '#1A1C20',
+        'light-surface-variant': '#DFE2EE',
+        'light-on-surface-variant': '#434750',
+        'light-outline': '#737781',
+        'light-outline-variant': '#C3C6D2',
+        'light-inverse-surface': '#1A1C20',
+        'light-inverse-on-surface': '#F0F0F6',
+        'light-inverse-primary': '#A9C7FF',
+        'dark-primary': '#A9C7FF',
+        'dark-on-primary': '#003063',
+        'dark-primary-container': '#1E4D8C',
+        'dark-on-primary-container': '#D6E3FF',
+        'dark-secondary': '#B8C7E6',
+        'dark-on-secondary': '#223149',
+        'dark-secondary-container': '#394761',
+        'dark-on-secondary-container': '#D6E3FF',
+        'dark-tertiary': '#FFB781',
+        'dark-on-tertiary': '#4E2500',
+        'dark-tertiary-container': '#793D00',
+        'dark-on-tertiary-container': '#FFDCC5',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#111318',
+        'dark-on-background': '#E2E2E8',
+        'dark-surface': '#111318',
+        'dark-surface-dim': '#111318',
+        'dark-surface-bright': '#37393E',
+        'dark-surface-container-lowest': '#0C0E12',
+        'dark-surface-container-low': '#1A1C20',
+        'dark-surface-container': '#1E2024',
+        'dark-surface-container-high': '#282A2E',
+        'dark-surface-container-highest': '#333539',
+        'dark-on-surface': '#E2E2E8',
+        'dark-surface-variant': '#434750',
+        'dark-on-surface-variant': '#C3C6D2',
+        'dark-outline': '#8D919B',
+        'dark-outline-variant': '#434750',
+        'dark-inverse-surface': '#E2E2E8',
+        'dark-inverse-on-surface': '#2F3035',
+        'dark-inverse-primary': '#335E9E',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Archivo"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&amp;family=Lato:wght@400;600;700&amp;family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top Command Bar -->
+    <header class="h-12 bg-light-inverse-surface text-light-inverse-on-surface border-b border-light-outline-variant px-gutter-lg flex items-center justify-between gap-gutter-lg shrink-0 z-20">
+      <div class="flex items-center gap-gutter-lg">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="w-7 h-7 rounded-sm bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hub</span>
+          </span>
+          <span data-design-text-token="title-md" class="font-title text-title-md tracking-tight">SynthGraph</span>
+        </div>
+        <span class="h-4 w-px bg-light-outline" aria-hidden="true"></span>
+        <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-xs text-light-inverse-on-surface">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm opacity-80">Workspace</span>
+          <span class="material-symbols-outlined text-[14px] opacity-60" aria-hidden="true">chevron_right</span>
+          <span id="topbar-project-name" data-design-text-token="label-lg" class="font-label text-label-lg">Vision Backbone v2</span>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-gutter-lg">
+        <div class="hidden md:flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant">
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">2× A100-80GB Ready</span>
+        </div>
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Compute cluster settings" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-inverse-on-surface hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+        </button>
+        <div class="w-7 h-7 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm">
+          DR
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Shell: Left Project Sidebar + Project Workspace -->
+    <div class="flex-1 flex min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Left Sidebar: Project Management -->
+      <aside aria-label="Projects" class="w-64 shrink-0 min-h-[1024px] bg-light-surface-container-low border-r border-light-outline-variant flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+        <div class="p-gutter-lg flex flex-col gap-gutter-lg">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h2 data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant">Projects</h2>
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">New Project</span>
+            </button>
+          </div>
+
+          <div class="relative">
+            <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-gutter-sm top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+            <input type="text" aria-label="Filter projects" placeholder="Filter projects..." class="w-full pl-8 pr-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+          </div>
+
+          <nav aria-label="Project list" class="flex flex-col gap-gutter-xs">
+            <button type="button" data-project="vision" aria-current="page" class="project-item w-full text-left px-gutter-md py-gutter-sm rounded-sm bg-light-secondary-container text-light-on-secondary-container border border-light-primary flex flex-col gap-gutter-xs transition-colors duration-state-change ease-state-change">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold">Vision Backbone v2</span>
+                <span class="w-2 h-2 rounded-full bg-success shrink-0" title="Training active"></span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm opacity-80 tabular-nums">4 jobs · 3 models · 3 datasets</span>
+            </button>
+
+            <button type="button" data-project="xray" class="project-item w-full text-left px-gutter-md py-gutter-sm rounded-sm text-light-on-surface hover:bg-light-surface-container border border-transparent flex flex-col gap-gutter-xs transition-colors duration-state-change ease-state-change">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Medical X-Ray Classifier</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">6 jobs · 4 models · 2 datasets</span>
+            </button>
+
+            <button type="button" data-project="squeezenet" class="project-item w-full text-left px-gutter-md py-gutter-sm rounded-sm text-light-on-surface hover:bg-light-surface-container border border-transparent flex flex-col gap-gutter-xs transition-colors duration-state-change ease-state-change">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">SqueezeNet Edge Pruning</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">3 jobs · 2 models · 1 dataset</span>
+            </button>
+
+            <button type="button" data-project="audio" class="project-item w-full text-left px-gutter-md py-gutter-sm rounded-sm text-light-on-surface hover:bg-light-surface-container border border-transparent flex flex-col gap-gutter-xs transition-colors duration-state-change ease-state-change">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Audio Spectrogram Net</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">2 jobs · 1 model · 2 datasets</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Sidebar Footer: Storage & Quick Guide -->
+        <div class="p-gutter-lg border-t border-light-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Workspace Storage</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface tabular-nums">18.2 / 50 GB</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-light-surface-container-highest overflow-hidden">
+            <div class="h-full w-1/3 bg-light-primary rounded-full"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Project Content Area -->
+      <main class="flex-1 p-page-margin flex flex-col gap-gutter-xl max-w-6xl">
+        <!-- Project Header -->
+        <section class="flex flex-wrap items-start justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-md">
+              <h1 id="project-title" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface text-balance">Vision Backbone v2</h1>
+              <span data-design-text-token="mono-sm" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">PyTorch 2.4 Backend</span>
+            </div>
+            <p id="project-desc" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty max-w-prose">
+              Visual architecture experiments for multi-scale image classification and lightweight feature extraction without writing code.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <!-- COMPONENT: button-secondary -->
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload_file</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Import ONNX</span>
+            </button>
+
+            <!-- COMPONENT: button-with-icon -->
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">New Job</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Project Three Main Areas: Jobs, Models, Datasets -->
+        <!-- COMPONENT: tabs-with-icon -->
+        <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" class="flex flex-col gap-gutter-xl">
+          <div role="tablist" aria-label="Project areas" class="flex items-center gap-gutter-xl border-b border-light-outline-variant">
+            <button role="tab" id="tab-jobs" aria-selected="true" aria-controls="panel-jobs" tabindex="0" class="area-tab inline-flex items-center gap-gutter-sm pb-gutter-md border-b-2 border-light-primary text-light-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_tree</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Jobs</span>
+              <span data-design-text-token="mono-sm" class="px-gutter-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-mono text-mono-sm tabular-nums">4</span>
+            </button>
+
+            <button role="tab" id="tab-models" aria-selected="false" aria-controls="panel-models" tabindex="-1" class="area-tab inline-flex items-center gap-gutter-sm pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">deployed_code</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Models</span>
+              <span data-design-text-token="mono-sm" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm tabular-nums">3</span>
+            </button>
+
+            <button role="tab" id="tab-datasets" aria-selected="false" aria-controls="panel-datasets" tabindex="-1" class="area-tab inline-flex items-center gap-gutter-sm pb-gutter-md border-b-2 border-transparent text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">database</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Datasets</span>
+              <span data-design-text-token="mono-sm" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm tabular-nums">3</span>
+            </button>
+          </div>
+
+          <!-- PANEL 1: JOBS -->
+          <div role="tabpanel" id="panel-jobs" aria-labelledby="tab-jobs" tabindex="0" class="flex flex-col gap-gutter-xl">
+            <!-- Summary Telemetry Strip -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+              <!-- COMPONENT: card-elevated -->
+              <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-lg rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-sm">
+                <header class="flex items-center justify-between gap-gutter-sm">
+                  <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant">Active Training Jobs</h3>
+                  <span class="material-symbols-outlined text-[18px] text-light-primary" aria-hidden="true">play_circle</span>
+                </header>
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface tabular-nums">1 Running</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-warning tabular-nums">Epoch 42 / 100</p>
+                </div>
+              </article>
+
+              <!-- COMPONENT: card-elevated -->
+              <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-lg rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-sm">
+                <header class="flex items-center justify-between gap-gutter-sm">
+                  <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant">Best Validation Accuracy</h3>
+                  <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">verified</span>
+                </header>
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface tabular-nums">94.2%</p>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">ResNet-50 Transfer</p>
+                </div>
+              </article>
+
+              <!-- COMPONENT: card-elevated -->
+              <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full p-gutter-lg rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-sm">
+                <header class="flex items-center justify-between gap-gutter-sm">
+                  <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant">Total Compute Logged</h3>
+                  <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">schedule</span>
+                </header>
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface tabular-nums">18h 11m</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">3 completed runs</p>
+                </div>
+              </article>
+            </div>
+
+            <!-- Jobs Table -->
+            <!-- COMPONENT: table-interactive -->
+            <div data-component-id="table-interactive" data-component-type="table" data-component-variant="interactive" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest overflow-hidden">
+              <div class="p-gutter-md border-b border-light-outline-variant bg-light-surface-container-low flex flex-wrap items-center justify-between gap-gutter-md">
+                <div class="relative w-72">
+                  <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-gutter-md top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+                  <input type="text" aria-label="Filter jobs" placeholder="Filter jobs by name or status..." class="w-full pl-9 pr-gutter-md py-gutter-xs rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-sm text-light-on-surface focus:border-light-primary focus:ring-0">
+                </div>
+                <div class="flex items-center gap-gutter-sm">
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Showing 4 runnable processes</span>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                    <tr>
+                      <th scope="col" aria-sort="none" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Job &amp; Pipeline</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Stage</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Status</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Val Accuracy</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Val Loss</span>
+                      </th>
+                      <th scope="col" class="px-gutter-lg py-gutter-md text-right text-light-on-surface-variant">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Canvas</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-variant">
+                    <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                      <td class="px-gutter-lg py-gutter-md">
+                        <div class="flex flex-col gap-gutter-xs">
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">SqueezeNet Fire-Block Architecture</span>
+                          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">18 layers · ImageNet-100 Subset</span>
+                        </div>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Build + Train</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="label-sm" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm tabular-nums">Running (42/100)</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">89.4%</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">0.284</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md text-right">
+                        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg">Open Canvas</span>
+                        </button>
+                      </td>
+                    </tr>
+
+                    <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                      <td class="px-gutter-lg py-gutter-md">
+                        <div class="flex flex-col gap-gutter-xs">
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">ResNet-50 Transfer Baseline</span>
+                          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">54 layers · ImageNet-100 Subset</span>
+                        </div>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Train + Validate</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="label-sm" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container font-label text-label-sm">Completed</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">94.2%</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">0.161</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md text-right">
+                        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg">Open Canvas</span>
+                        </button>
+                      </td>
+                    </tr>
+
+                    <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                      <td class="px-gutter-lg py-gutter-md">
+                        <div class="flex flex-col gap-gutter-xs">
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Inception-v1 Opset 9 Validation</span>
+                          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">38 layers · CIFAR-10 Augmented</span>
+                        </div>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Validation</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="label-sm" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container font-label text-label-sm">Completed</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">91.8%</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">0.219</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md text-right">
+                        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg">Open Canvas</span>
+                        </button>
+                      </td>
+                    </tr>
+
+                    <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                      <td class="px-gutter-lg py-gutter-md">
+                        <div class="flex flex-col gap-gutter-xs">
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">MobileNetV3 Edge Quantization</span>
+                          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">29 layers · Custom Defect Inspection</span>
+                        </div>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Architecture</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="label-sm" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Draft</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">—</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md">
+                        <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">—</span>
+                      </td>
+                      <td class="px-gutter-lg py-gutter-md text-right">
+                        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span>
+                          <span data-design-text-token="label-lg" class="font-label text-label-lg">Open Canvas</span>
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL 2: MODELS -->
+          <div role="tabpanel" id="panel-models" aria-labelledby="tab-models" tabindex="0" hidden class="flex flex-col gap-gutter-xl">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                Manage architectures created in SynthGraph or imported from ONNX and PyTorch checkpoints.
+              </p>
+              <button type="button" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Create or Import Model</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+              <!-- COMPONENT: card-action -->
+              <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full p-gutter-lg rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-md">
+                <header class="flex items-start justify-between gap-gutter-sm">
+                  <div>
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">ResNet-50 Backbone</h3>
+                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">25.6M params · Trained</p>
+                  </div>
+                  <span class="px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container font-label text-label-sm">Validated</span>
+                </header>
+                <div class="grid grid-cols-2 gap-gutter-sm py-gutter-sm border-y border-light-outline-variant">
+                  <div>
+                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Top-1 Acc</p>
+                    <p data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">94.2%</p>
+                  </div>
+                  <div>
+                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Input Shape</p>
+                    <p data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3, 224, 224</p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-end gap-gutter-sm">
+                  <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg">Export ONNX</span>
+                  </button>
+                  <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg">Use in Job</span>
+                  </button>
+                </footer>
+              </article>
+
+              <!-- COMPONENT: card-action -->
+              <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full p-gutter-lg rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-md">
+                <header class="flex items-start justify-between gap-gutter-sm">
+                  <div>
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">SqueezeNet v1.1</h3>
+                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">1.24M params · Native</p>
+                  </div>
+                  <span class="px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">Training</span>
+                </header>
+                <div class="grid grid-cols-2 gap-gutter-sm py-gutter-sm border-y border-light-outline-variant">
+                  <div>
+                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Top-1 Acc</p>
+                    <p data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">89.4%</p>
+                  </div>
+                  <div>
+                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Input Shape</p>
+                    <p data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3, 224, 224</p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-end gap-gutter-sm">
+                  <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg">Inspect</span>
+                  </button>
+                  <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg">Use in Job</span>
+                  </button>
+                </footer>
+              </article>
+
+              <!-- COMPONENT: card-action -->
+              <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full p-gutter-lg rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col justify-between gap-gutter-md">
+                <header class="flex items-start justify-between gap-gutter-sm">
+                  <div>
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Inception-v1 Opset 9</h3>
+                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">6.8M params · Imported ONNX</p>
+                  </div>
+                  <span class="px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container font-label text-label-sm">Validated</span>
+                </header>
+                <div class="grid grid-cols-2 gap-gutter-sm py-gutter-sm border-y border-light-outline-variant">
+                  <div>
+                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Top-1 Acc</p>
+                    <p data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">91.8%</p>
+                  </div>
+                  <div>
+                    <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Input Shape</p>
+                    <p data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3, 224, 224</p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-end gap-gutter-sm">
+                  <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg">Inspect</span>
+                  </button>
+                  <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container">
+                    <span data-design-text-token="label-lg" class="font-label text-label-lg">Use in Job</span>
+                  </button>
+                </footer>
+              </article>
+            </div>
+          </div>
+
+          <!-- PANEL 3: DATASETS -->
+          <div role="tabpanel" id="panel-datasets" aria-labelledby="tab-datasets" tabindex="0" hidden class="flex flex-col gap-gutter-xl">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+                Manage labeled datasets, tensor dimensions, and train/validation/test splits for your jobs.
+              </p>
+              <button type="button" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">upload</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Upload Dataset</span>
+              </button>
+            </div>
+
+            <!-- COMPONENT: table-standard -->
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="w-full overflow-x-auto rounded border border-light-outline-variant bg-light-surface-container-lowest">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                  <tr>
+                    <th scope="col" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Dataset Name</span>
+                    </th>
+                    <th scope="col" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Samples</span>
+                    </th>
+                    <th scope="col" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Tensor Shape</span>
+                    </th>
+                    <th scope="col" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Split Ratio</span>
+                    </th>
+                    <th scope="col" class="px-gutter-lg py-gutter-md text-light-on-surface-variant">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase">Size</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-variant">
+                  <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface font-semibold">ImageNet-100 Subset</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">130,000</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3, 224, 224</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">80 / 10 / 10</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">14.2 GB</span>
+                    </td>
+                  </tr>
+                  <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface font-semibold">CIFAR-10 Augmented</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">60,000</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3, 32, 32</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">85 / 15 / 0</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">184 MB</span>
+                    </td>
+                  </tr>
+                  <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface font-semibold">Custom Defect Inspection</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">12,450</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3, 512, 512</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">70 / 15 / 15</span>
+                    </td>
+                    <td class="px-gutter-lg py-gutter-md">
+                      <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">3.8 GB</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tabs = document.querySelectorAll('.area-tab');
+      const panels = document.querySelectorAll('[role="tabpanel"]');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          tabs.forEach((t) => {
+            t.setAttribute('aria-selected', 'false');
+            t.setAttribute('tabindex', '-1');
+            t.classList.remove('border-light-primary', 'text-light-primary');
+            t.classList.add('border-transparent', 'text-light-on-surface-variant');
+          });
+
+          panels.forEach((p) => p.setAttribute('hidden', ''));
+
+          tab.setAttribute('aria-selected', 'true');
+          tab.setAttribute('tabindex', '0');
+          tab.classList.remove('border-transparent', 'text-light-on-surface-variant');
+          tab.classList.add('border-light-primary', 'text-light-primary');
+
+          const targetId = tab.getAttribute('aria-controls');
+          const targetPanel = document.getElementById(targetId);
+          if (targetPanel) targetPanel.removeAttribute('hidden');
+        });
+      });
+
+      const projects = {
+        vision: {
+          title: 'Vision Backbone v2',
+          desc: 'Visual architecture experiments for multi-scale image classification and lightweight feature extraction without writing code.'
+        },
+        xray: {
+          title: 'Medical X-Ray Classifier',
+          desc: 'Chest radiograph multi-label classification pipeline with automated ROC-AUC validation and DICOM dataset preprocessing.'
+        },
+        squeezenet: {
+          title: 'SqueezeNet Edge Pruning',
+          desc: 'Channel pruning and INT8 quantization experiments targeting embedded ARM inference under 2.5 MB.'
+        },
+        audio: {
+          title: 'Audio Spectrogram Net',
+          desc: 'Mel-spectrogram CNN and attention blocks for environmental sound event detection.'
+        }
+      };
+
+      const projectButtons = document.querySelectorAll('.project-item');
+      const titleEl = document.getElementById('project-title');
+      const descEl = document.getElementById('project-desc');
+      const topbarEl = document.getElementById('topbar-project-name');
+
+      projectButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-project');
+          const data = projects[key];
+          if (!data) return;
+
+          projectButtons.forEach((b) => {
+            b.removeAttribute('aria-current');
+            b.classList.remove('bg-light-secondary-container', 'text-light-on-secondary-container', 'border-light-primary');
+            b.classList.add('text-light-on-surface', 'border-transparent');
+          });
+
+          btn.setAttribute('aria-current', 'page');
+          btn.classList.remove('text-light-on-surface', 'border-transparent');
+          btn.classList.add('bg-light-secondary-container', 'text-light-on-secondary-container', 'border-light-primary');
+
+          if (titleEl) titleEl.textContent = data.title;
+          if (descEl) descEl.textContent = data.desc;
+          if (topbarEl) topbarEl.textContent = data.title;
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,33 +1,49 @@
 import { useMemo, useState } from 'react';
 import {
   Boxes,
-  ChevronDown,
   ChevronRight,
+  Clock,
   Database,
-  Download,
   Folder,
-  FolderKanban,
   FolderPlus,
   GitBranch,
-  History,
   Layers,
-  Play,
+  PlayCircle,
   Plus,
   Search,
+  X,
 } from 'lucide-react';
-import type { FlowKind, ProjectEntry, ProjectTreeItem, RunRecord } from '../types/pipeline';
+import type {
+  FlowKind,
+  ProjectEntry,
+  ProjectTreeItem,
+  PythonStatus,
+  RunRecord,
+} from '../types/pipeline';
 
 interface ProjectHomeProps {
   project: ProjectEntry;
   tree: ProjectTreeItem[];
   runs: RunRecord[];
+  pythonStatus: PythonStatus | null;
   onBackToWelcome: () => void;
   onOpenFlow: (relativePath: string) => void;
   onCreateFlow: (parentRel: string, name: string, kind: FlowKind) => void;
   onCreateFolder: (parentRel: string, name: string) => void;
-  onOpenRunsModal: () => void;
-  onExportCheckpoint: (checkpointPath: string) => void;
 }
+
+type Area = 'jobs' | 'models' | 'datasets';
+
+const AREA_META: Record<
+  Area,
+  { label: string; icon: typeof GitBranch; emptyIcon: typeof Database }
+> = {
+  jobs: { label: 'Jobs', icon: GitBranch, emptyIcon: PlayCircle },
+  models: { label: 'Modelos', icon: Boxes, emptyIcon: Boxes },
+  datasets: { label: 'Datasets', icon: Database, emptyIcon: Database },
+};
+
+const SHARED_PATH = 'shared/models';
 
 function findNodeByPath(items: ProjectTreeItem[], relPath: string): ProjectTreeItem | null {
   for (const item of items) {
@@ -40,96 +56,115 @@ function findNodeByPath(items: ProjectTreeItem[], relPath: string): ProjectTreeI
   return null;
 }
 
+function itemIcon(item: ProjectTreeItem) {
+  if (item.type === 'folder') return <Folder size={14} color="var(--accent)" />;
+  if (item.type === 'model') return <Boxes size={14} color="var(--node-conv)" />;
+  return <GitBranch size={14} color="var(--node-pooling)" />;
+}
+
+function itemTypeLabel(item: ProjectTreeItem) {
+  if (item.type === 'folder') return 'Pasta';
+  if (item.type === 'model') return 'Arquitetura';
+  return 'Job de Treino';
+}
+
+function statusLabel(status: RunRecord['status']) {
+  if (status === 'completed') return 'Concluído';
+  if (status === 'running') return 'Em execução';
+  if (status === 'failed') return 'Falhou';
+  return 'Parado';
+}
+
+function formatDuration(ms: number) {
+  const seconds = Math.round(ms / 1000);
+  if (seconds >= 3600)
+    return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+  if (seconds >= 60) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  return `${seconds}s`;
+}
+
 export function ProjectHome({
   project,
   tree,
   runs,
+  pythonStatus,
   onBackToWelcome,
   onOpenFlow,
   onCreateFlow,
   onCreateFolder,
-  onOpenRunsModal,
-  onExportCheckpoint,
 }: ProjectHomeProps) {
-  const workareasRoot = useMemo(
-    () => tree.find((t) => t.type === 'folder' && t.relativePath === 'workareas'),
-    [tree],
-  );
-  const workAreas = useMemo(
-    () => (workareasRoot?.children ?? []).filter((c) => c.type === 'folder'),
-    [workareasRoot],
-  );
-
-  const [expandedWAs, setExpandedWAs] = useState<Record<string, boolean>>({});
-  const [selectedSectionPath, setSelectedSectionPath] = useState<string>(() => {
-    const firstWA = workAreas[0];
-    return firstWA ? `${firstWA.relativePath}/jobs` : 'shared/models';
-  });
-  const [columnSelection, setColumnSelection] = useState<string[]>([]);
+  const [activeArea, setActiveArea] = useState<Area>('jobs');
   const [searchQuery, setSearchQuery] = useState('');
-  const [jobViewFilter, setJobViewFilter] = useState<'all' | 'completed' | 'failed'>('all');
+  const [drillPath, setDrillPath] = useState<string | null>(null);
 
   const [newPrompt, setNewPrompt] = useState<{
-    mode: 'workarea' | 'folder' | 'model' | 'training';
+    mode: 'folder' | 'dataset' | 'model' | 'training';
     parentRel: string;
   } | null>(null);
   const [newName, setNewName] = useState('');
 
-  // Garante que a seção selecionada existe ou faz fallback
-  const sectionNode = useMemo(
-    () => findNodeByPath(tree, selectedSectionPath),
-    [tree, selectedSectionPath],
+  const sectionPath = drillPath ?? activeArea;
+  const drillNode = drillPath ? findNodeByPath(tree, drillPath) : null;
+  const sectionItems = useMemo(
+    () => (drillNode ? drillNode.children : findNodeByPath(tree, sectionPath)?.children) ?? [],
+    [drillNode, tree, sectionPath],
+  );
+  const filteredItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return sectionItems;
+    return sectionItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(query) || item.relativePath.toLowerCase().includes(query),
+    );
+  }, [searchQuery, sectionItems]);
+
+  const scopedRuns = useMemo(() => {
+    if (!drillPath) {
+      return runs.filter((r) => r.flowRelativePath.startsWith(`${activeArea}/`));
+    }
+    const prefix = `${drillPath}/`;
+    return runs.filter((r) => r.flowRelativePath.startsWith(prefix));
+  }, [activeArea, drillPath, runs]);
+
+  const lastRunByFlow = useMemo(() => {
+    const map = new Map<string, RunRecord>();
+    const sorted = [...scopedRuns].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+    for (const run of sorted) {
+      if (!map.has(run.flowRelativePath)) map.set(run.flowRelativePath, run);
+    }
+    return map;
+  }, [scopedRuns]);
+
+  const completedRuns = scopedRuns.filter((r) => r.status === 'completed');
+  const bestRun = completedRuns.reduce<RunRecord | null>((best, run) => {
+    if (run.finalAccuracy === null) return best;
+    return !best || (best.finalAccuracy ?? 0) < run.finalAccuracy ? run : best;
+  }, null);
+  const totalDuration = completedRuns.reduce((sum, run) => sum + run.durationMs, 0);
+
+  const counts = useMemo(
+    () => ({
+      jobs: findNodeByPath(tree, 'jobs')?.children?.length ?? 0,
+      models: findNodeByPath(tree, 'models')?.children?.length ?? 0,
+      datasets: findNodeByPath(tree, 'datasets')?.children?.length ?? 0,
+    }),
+    [tree],
   );
 
-  const millerColumns = useMemo(() => {
-    const cols: ProjectTreeItem[][] = [];
-    const rootItems = sectionNode?.children ?? [];
-    const filteredRoot = searchQuery.trim()
-      ? rootItems.filter((i) => i.name.toLowerCase().includes(searchQuery.toLowerCase()))
-      : rootItems;
-    cols.push(filteredRoot);
+  const sharedModels = findNodeByPath(tree, SHARED_PATH)?.children ?? [];
 
-    let currentItems = rootItems;
-    for (const selRel of columnSelection) {
-      const found = currentItems.find((i) => i.relativePath === selRel && i.type === 'folder');
-      if (found && found.children) {
-        cols.push(found.children);
-        currentItems = found.children;
-      } else {
-        break;
-      }
-    }
-    return cols;
-  }, [columnSelection, searchQuery, sectionNode]);
-
-  const selectedFlowItem = useMemo(() => {
-    const lastSel = columnSelection[columnSelection.length - 1];
-    if (!lastSel) return null;
-    const node = findNodeByPath(tree, lastSel);
-    return node && node.type !== 'folder' ? node : null;
-  }, [columnSelection, tree]);
-
-  const activeFolderForCreate = useMemo(() => {
-    const lastSel = columnSelection[columnSelection.length - 1];
-    if (lastSel) {
-      const node = findNodeByPath(tree, lastSel);
-      if (node?.type === 'folder') return node.relativePath;
-    }
-    return selectedSectionPath;
-  }, [columnSelection, selectedSectionPath, tree]);
-
-  const filteredRuns = useMemo(() => {
-    return runs.filter((r) => {
-      if (jobViewFilter === 'completed' && r.status !== 'completed') return false;
-      if (jobViewFilter === 'failed' && r.status === 'completed') return false;
-      return true;
-    });
-  }, [jobViewFilter, runs]);
+  const handleSelectArea = (area: Area) => {
+    setActiveArea(area);
+    setDrillPath(null);
+    setSearchQuery('');
+  };
 
   const handleConfirmNew = () => {
     const trimmed = newName.trim();
     if (!trimmed || !newPrompt) return;
-    if (newPrompt.mode === 'workarea' || newPrompt.mode === 'folder') {
+    if (newPrompt.mode === 'folder' || newPrompt.mode === 'dataset') {
       onCreateFolder(newPrompt.parentRel, trimmed);
     } else {
       onCreateFlow(newPrompt.parentRel, trimmed, newPrompt.mode);
@@ -138,404 +173,396 @@ export function ProjectHome({
     setNewPrompt(null);
   };
 
+  const closeNewPrompt = () => {
+    setNewPrompt(null);
+    setNewName('');
+  };
+
+  const newPromptTitle =
+    newPrompt?.mode === 'folder'
+      ? 'Nova Pasta'
+      : newPrompt?.mode === 'dataset'
+        ? 'Novo Dataset'
+        : newPrompt?.mode === 'model'
+          ? 'Novo Modelo'
+          : 'Novo Job';
+
+  const openItem = (item: ProjectTreeItem) => {
+    if (item.type === 'folder') {
+      setDrillPath(item.relativePath);
+      setSearchQuery('');
+    } else {
+      onOpenFlow(item.relativePath);
+    }
+  };
+
+  const renderRows = (kind: 'jobs' | 'models' | 'datasets') => {
+    if (filteredItems.length === 0) {
+      return (
+        <tr>
+          <td colSpan={4}>
+            <p className="empty-state">
+              {drillNode
+                ? 'Pasta vazia.'
+                : kind === 'jobs'
+                  ? 'Nenhum job neste projeto. Crie o primeiro para começar a treinar.'
+                  : kind === 'models'
+                    ? 'Nenhuma arquitetura salva. Crie um modelo reutilizável.'
+                    : 'Nenhum dataset registrado. Crie uma pasta de dados.'}
+            </p>
+          </td>
+        </tr>
+      );
+    }
+
+    return filteredItems.map((item) => {
+      const lastRun = lastRunByFlow.get(item.relativePath) ?? null;
+      const handleDoubleClick = () => {
+        if (item.type === 'folder') {
+          openItem(item);
+        } else {
+          onOpenFlow(item.relativePath);
+        }
+      };
+      return (
+        <tr key={item.relativePath} onDoubleClick={handleDoubleClick} style={{ cursor: 'pointer' }}>
+          <td>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {itemIcon(item)}
+              <div style={{ minWidth: 0 }}>
+                <div className="cell-title">{item.name}</div>
+                <div className="cell-sub">{item.relativePath}</div>
+              </div>
+            </div>
+          </td>
+          {kind === 'jobs' ? (
+            <>
+              <td>
+                {lastRun ? (
+                  <>
+                    <span className={`status-badge ${lastRun.status}`}>
+                      {statusLabel(lastRun.status)}
+                    </span>
+                    <div className="cell-sub">
+                      {new Date(lastRun.createdAt).toLocaleString('pt-BR')}
+                    </div>
+                  </>
+                ) : (
+                  <span style={{ color: 'var(--muted)' }}>Nunca executado</span>
+                )}
+              </td>
+              <td className="num">
+                {lastRun?.finalAccuracy != null
+                  ? `${(lastRun.finalAccuracy * 100).toFixed(1)}%`
+                  : '—'}
+              </td>
+              <td className="num">
+                {lastRun?.finalLoss != null ? lastRun.finalLoss.toFixed(4) : '—'}
+              </td>
+            </>
+          ) : (
+            <>
+              <td>{itemTypeLabel(item)}</td>
+              <td className="cell-sub">{item.children?.length ?? 0} item(ns)</td>
+              <td className="cell-sub">
+                {item.type === 'model'
+                  ? '.model.vai.json'
+                  : item.type === 'training'
+                    ? '.train.vai.json'
+                    : 'pasta'}
+              </td>
+            </>
+          )}
+        </tr>
+      );
+    });
+  };
+
+  const jobTableHeaders = (
+    <tr>
+      <th>Job &amp; Pipeline</th>
+      <th>Último run</th>
+      <th>Val Accuracy</th>
+      <th>Val Loss</th>
+    </tr>
+  );
+
+  const otherTableHeaders = (
+    <tr>
+      <th>Nome</th>
+      <th>Tipo</th>
+      <th>Conteúdo</th>
+      <th>Formato</th>
+    </tr>
+  );
+
   return (
     <div className="home-layout">
-      {/* Top Menu / Toolbar */}
       <header className="topbar">
         <div className="topbar-brand">
-          <button className="btn" onClick={onBackToWelcome} title="Voltar para Tela Inicial">
-            <FolderKanban size={14} />
-            Projetos
-          </button>
-          <span style={{ color: 'var(--muted)' }}>/</span>
-          <strong>{project.name}</strong>
-          <span className="status-pill">Project Home</span>
+          <span className="brand-mark">
+            <Layers size={16} />
+          </span>
+          <strong>Visual AI Studio</strong>
+          <span className="topbar-divider" />
+          <nav className="topbar-crumb" aria-label="Breadcrumb">
+            <button className="crumb-link" onClick={onBackToWelcome}>
+              Projetos
+            </button>
+            <ChevronRight size={12} className="crumb-sep" />
+            <strong>{project.name}</strong>
+          </nav>
         </div>
 
         <div className="topbar-actions">
-          <button
-            className="btn"
-            onClick={() => setNewPrompt({ mode: 'folder', parentRel: activeFolderForCreate })}
-          >
-            <FolderPlus size={13} />
-            Nova Pasta
-          </button>
-          <button
-            className="btn"
-            onClick={() =>
-              setNewPrompt({
-                mode: 'model',
-                parentRel: activeFolderForCreate.includes('/jobs')
-                  ? activeFolderForCreate.replace('/jobs', '/models')
-                  : activeFolderForCreate,
-              })
-            }
-          >
-            <Boxes size={13} color="#a78bfa" />
-            Novo Modelo
-          </button>
-          <button
-            className="btn"
-            onClick={() =>
-              setNewPrompt({
-                mode: 'training',
-                parentRel: activeFolderForCreate.includes('/models')
-                  ? activeFolderForCreate.replace('/models', '/jobs')
-                  : activeFolderForCreate,
-              })
-            }
-          >
-            <GitBranch size={13} color="#34d399" />
-            Novo Job (Treino)
-          </button>
-          {selectedFlowItem && (
-            <button
-              className="btn btn-primary"
-              onClick={() => onOpenFlow(selectedFlowItem.relativePath)}
-            >
-              <Play size={13} />
-              Abrir no Editor
-            </button>
+          {pythonStatus && (
+            <span className="status-pill" title={pythonStatus.message}>
+              <span
+                className="status-dot"
+                style={{ background: pythonStatus.hasTorch ? 'var(--success)' : 'var(--warning)' }}
+              />
+              {pythonStatus.hasTorch ? 'PyTorch ativo' : 'Modo simulação'}
+            </span>
           )}
-          <button className="btn" onClick={onOpenRunsModal}>
-            <History size={13} />
-            Comparar / Inferência
-          </button>
         </div>
       </header>
 
       <div className="home-body">
-        {/* Left Sidebar: Library, Work Areas, Job Views */}
-        <aside className="home-sidebar">
-          <div className="sidebar-section">
-            <div className="sidebar-title">Biblioteca Compartilhada</div>
-            <div
-              className={`tree-row ${selectedSectionPath === 'shared/models' ? 'active' : ''}`}
-              onClick={() => {
-                setSelectedSectionPath('shared/models');
-                setColumnSelection([]);
-              }}
+        <aside className="home-sidebar" aria-label="Projeto">
+          <div className="sidebar-head">
+            <h2 className="sidebar-label">Projeto</h2>
+            <button
+              className="btn btn-primary"
+              style={{ padding: '4px 8px', fontSize: 11 }}
+              onClick={onBackToWelcome}
+              title="Voltar aos projetos"
             >
-              <Layers size={13} color="#a78bfa" />
-              <span>Model Library</span>
-            </div>
+              <Folder size={12} />
+              Fechar
+            </button>
           </div>
 
-          <div className="sidebar-section" style={{ flex: 1 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 8,
-              }}
-            >
-              <span className="sidebar-title" style={{ margin: 0 }}>
-                Work Areas
-              </span>
-              <button
-                className="btn"
-                style={{ padding: '2px 6px', fontSize: 11 }}
-                onClick={() => setNewPrompt({ mode: 'workarea', parentRel: 'workareas' })}
-                title="Nova Work Area"
-              >
-                <Plus size={12} />
-              </button>
-            </div>
-
-            {workAreas.map((wa) => {
-              const isExpanded = expandedWAs[wa.relativePath] ?? true;
-              const jobsPath = `${wa.relativePath}/jobs`;
-              const modelsPath = `${wa.relativePath}/models`;
-              const datasetsPath = `${wa.relativePath}/datasets`;
-
+          <nav className="project-tabs" aria-label="Áreas do projeto">
+            {(['jobs', 'models', 'datasets'] as const).map((area) => {
+              const Icon = AREA_META[area].icon;
+              const isActive = activeArea === area && !drillPath;
+              const count = counts[area];
               return (
-                <div key={wa.relativePath} style={{ marginBottom: 6 }}>
-                  <div
-                    className="tree-row"
-                    style={{ fontWeight: 600 }}
-                    onClick={() =>
-                      setExpandedWAs((prev) => ({
-                        ...prev,
-                        [wa.relativePath]: !isExpanded,
-                      }))
-                    }
-                  >
-                    {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                    <Folder size={13} color="#3b82f6" />
-                    <span>{wa.name}</span>
-                  </div>
-
-                  {isExpanded && (
-                    <div style={{ paddingLeft: 16 }}>
-                      <div
-                        className={`tree-row ${selectedSectionPath === jobsPath ? 'active' : ''}`}
-                        onClick={() => {
-                          setSelectedSectionPath(jobsPath);
-                          setColumnSelection([]);
-                        }}
-                      >
-                        <GitBranch size={13} color="#34d399" />
-                        <span>Jobs (Treinos)</span>
-                      </div>
-                      <div
-                        className={`tree-row ${selectedSectionPath === modelsPath ? 'active' : ''}`}
-                        onClick={() => {
-                          setSelectedSectionPath(modelsPath);
-                          setColumnSelection([]);
-                        }}
-                      >
-                        <Boxes size={13} color="#a78bfa" />
-                        <span>Models (Arquiteturas)</span>
-                      </div>
-                      <div
-                        className={`tree-row ${selectedSectionPath === datasetsPath ? 'active' : ''}`}
-                        onClick={() => {
-                          setSelectedSectionPath(datasetsPath);
-                          setColumnSelection([]);
-                        }}
-                      >
-                        <Database size={13} color="#38bdf8" />
-                        <span>Datasets</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <button
+                  key={area}
+                  className={`project-tab ${isActive ? 'active' : ''}`}
+                  onClick={() => handleSelectArea(area)}
+                  role="tab"
+                  aria-selected={isActive}
+                  title={AREA_META[area].label}
+                >
+                  <Icon size={16} />
+                  <span>{AREA_META[area].label}</span>
+                  <span className="count-pill">{count}</span>
+                </button>
               );
             })}
-          </div>
+            <button
+              className={`project-tab ${activeArea === 'models' && drillPath === null ? 'active' : ''}`}
+              onClick={() => handleSelectArea('models')}
+              role="tab"
+              title="Biblioteca Compartilhada"
+            >
+              <Layers size={16} />
+              <span>Compartilhada</span>
+              <span className="count-pill">{sharedModels.length}</span>
+            </button>
+          </nav>
 
-          <div className="sidebar-section">
-            <div className="sidebar-title">Job Views</div>
-            <div
-              className={`tree-row ${jobViewFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setJobViewFilter('all')}
-            >
-              <span className="status-dot" style={{ background: '#3b82f6' }} />
-              <span>Todos ({runs.length})</span>
-            </div>
-            <div
-              className={`tree-row ${jobViewFilter === 'completed' ? 'active' : ''}`}
-              onClick={() => setJobViewFilter('completed')}
-            >
-              <span className="status-dot" style={{ background: 'var(--success)' }} />
-              <span>Concluídos ({runs.filter((r) => r.status === 'completed').length})</span>
-            </div>
-            <div
-              className={`tree-row ${jobViewFilter === 'failed' ? 'active' : ''}`}
-              onClick={() => setJobViewFilter('failed')}
-            >
-              <span className="status-dot" style={{ background: 'var(--warning)' }} />
-              <span>Outros / Parados</span>
-            </div>
-          </div>
-        </aside>
-
-        {/* Main Area: Top Miller Columns + Bottom Jobs/Runs Table */}
-        <main className="home-main">
-          {newPrompt && (
-            <div className="home-inline-prompt">
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {newPrompt.mode === 'workarea'
-                  ? 'Nova Work Area:'
-                  : newPrompt.mode === 'folder'
-                    ? `Nova Pasta em ${newPrompt.parentRel}:`
-                    : newPrompt.mode === 'model'
-                      ? `Nova Arquitetura em ${newPrompt.parentRel}:`
-                      : `Novo Job de Treinamento em ${newPrompt.parentRel}:`}
-              </span>
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleConfirmNew()}
-                placeholder="Digite o nome..."
-                autoFocus
-              />
-              <button className="btn btn-primary" onClick={handleConfirmNew}>
-                Criar
-              </button>
-              <button className="btn" onClick={() => setNewPrompt(null)}>
-                Cancelar
-              </button>
-            </div>
-          )}
-
-          {/* Filter Bar */}
-          <div className="home-filter-bar">
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                color: 'var(--muted)',
-              }}
-            >
-              <Folder size={13} />
-              <span>{selectedSectionPath}</span>
-            </div>
+          <div className="sidebar-search">
             <div className="search-input-wrap">
-              <Search size={13} color="var(--muted)" />
+              <Search size={13} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filtrar fluxos e pastas..."
+                placeholder={`Filtrar ${AREA_META[activeArea].label.toLowerCase()}...`}
+                aria-label={`Filtrar ${AREA_META[activeArea].label.toLowerCase()}`}
               />
             </div>
           </div>
 
-          {/* Miller Columns Browser */}
-          <div className="miller-columns">
-            {[0, 1, 2].map((colIdx) => {
-              const items = millerColumns[colIdx] ?? [];
-              return (
-                <div key={colIdx} className="miller-col">
-                  {items.length === 0 && colIdx === 0 ? (
-                    <div style={{ padding: 14, fontSize: 12, color: 'var(--muted)' }}>
-                      Pasta vazia. Use os botões acima para criar um Modelo ou Job.
-                    </div>
-                  ) : (
-                    items.map((item) => {
-                      const isSel = columnSelection[colIdx] === item.relativePath;
-                      return (
-                        <div
-                          key={item.relativePath}
-                          className={`miller-item ${isSel ? 'selected' : ''}`}
-                          onClick={() => {
-                            const next = columnSelection.slice(0, colIdx);
-                            next[colIdx] = item.relativePath;
-                            setColumnSelection(next);
-                          }}
-                          onDoubleClick={() => {
-                            if (item.type !== 'folder') {
-                              onOpenFlow(item.relativePath);
-                            }
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 7,
-                              overflow: 'hidden',
-                            }}
-                          >
-                            {item.type === 'folder' ? (
-                              <Folder size={13} color="#94a3b8" />
-                            ) : item.type === 'model' ? (
-                              <Boxes size={13} color="#a78bfa" />
-                            ) : (
-                              <GitBranch size={13} color="#34d399" />
-                            )}
-                            <span
-                              style={{
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {item.name}
-                            </span>
-                          </div>
-                          {item.type === 'folder' && (
-                            <ChevronRight size={13} color="var(--muted)" />
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              );
-            })}
+          <div className="sidebar-create">
+            {activeArea === 'jobs' && !drillPath && (
+              <button
+                className="btn btn-primary"
+                onClick={() => setNewPrompt({ mode: 'training', parentRel: 'jobs' })}
+                style={{ width: '100%' }}
+              >
+                <Plus size={12} />
+                Novo Job
+              </button>
+            )}
+            {activeArea === 'models' && !drillPath && (
+              <button
+                className="btn btn-primary"
+                onClick={() => setNewPrompt({ mode: 'model', parentRel: 'models' })}
+                style={{ width: '100%' }}
+              >
+                <Plus size={12} />
+                Novo Modelo
+              </button>
+            )}
+            {activeArea === 'datasets' && !drillPath && (
+              <button
+                className="btn btn-primary"
+                onClick={() => setNewPrompt({ mode: 'dataset', parentRel: 'datasets' })}
+                style={{ width: '100%' }}
+              >
+                <Plus size={12} />
+                Novo Dataset
+              </button>
+            )}
+            {drillPath && (
+              <button
+                className="btn"
+                onClick={() => setNewPrompt({ mode: 'folder', parentRel: drillPath! })}
+                style={{ width: '100%' }}
+              >
+                <FolderPlus size={12} />
+                Nova Pasta
+              </button>
+            )}
           </div>
 
-          {/* Bottom Table: Jobs / Runs Status */}
-          <div className="runs-table-wrap">
-            <table className="runs-table">
-              <thead>
-                <tr>
-                  <th>Job / Fluxo</th>
-                  <th>Status</th>
-                  <th>Épocas</th>
-                  <th>Loss (Val)</th>
-                  <th>Acurácia (Val)</th>
-                  <th>Duração</th>
-                  <th>Data</th>
-                  <th>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRuns.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      style={{ textAlign: 'center', color: 'var(--muted)', padding: 24 }}
-                    >
-                      Nenhum Job/Run executado ainda. Dê duplo-clique em um Job acima para abrir no
-                      Editor e treinar.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredRuns.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <strong>{r.flowName}</strong>
-                        <div style={{ fontSize: 10, color: 'var(--muted)' }}>
-                          {r.flowRelativePath}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="status-pill">
-                          <span
-                            className="status-dot"
-                            style={{
-                              background:
-                                r.status === 'completed' ? 'var(--success)' : 'var(--warning)',
-                            }}
-                          />
-                          {r.status}
-                        </span>
-                      </td>
-                      <td>{r.epochs.length}</td>
-                      <td>{r.finalLoss !== null ? r.finalLoss.toFixed(4) : '—'}</td>
-                      <td style={{ color: 'var(--success)' }}>
-                        {r.finalAccuracy !== null ? `${(r.finalAccuracy * 100).toFixed(1)}%` : '—'}
-                      </td>
-                      <td>{(r.durationMs / 1000).toFixed(1)}s</td>
-                      <td style={{ color: 'var(--muted)' }}>
-                        {new Date(r.createdAt).toLocaleString()}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button
-                            className="btn"
-                            style={{ padding: '3px 7px', fontSize: 11 }}
-                            onClick={() => onOpenFlow(r.flowRelativePath)}
-                          >
-                            Abrir Fluxo
-                          </button>
-                          {r.bestCheckpointPath && (
-                            <button
-                              className="btn"
-                              style={{ padding: '3px 7px', fontSize: 11 }}
-                              onClick={() => onExportCheckpoint(r.bestCheckpointPath!)}
-                              title="Exportar best.pt"
-                            >
-                              <Download size={11} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+          <div className="sidebar-footer">
+            <span className="sidebar-label">Projeto</span>
+            <strong>{project.name}</strong>
+            <span className="mono">{project.path}</span>
+            <span>
+              {runs.length} runs · {counts.jobs} jobs · {counts.models} modelos · {counts.datasets}{' '}
+              datasets
+            </span>
+          </div>
+        </aside>
+
+        <main className="home-main">
+          <header className="page-header">
+            <div style={{ minWidth: 0 }}>
+              <div className="page-title-row">
+                <h1 className="page-title">
+                  {drillNode
+                    ? `${drillNode.name} / ${AREA_META[activeArea].label}`
+                    : AREA_META[activeArea].label}
+                </h1>
+                {pythonStatus && (
+                  <span className="badge">
+                    {pythonStatus.hasTorch ? 'PyTorch backend' : 'Simulação'}
+                  </span>
                 )}
-              </tbody>
+              </div>
+              <p className="page-desc">
+                {drillNode
+                  ? `${drillNode.relativePath} · ${filteredItems.length} item(s)`
+                  : `${counts.jobs} jobs · ${counts.models} modelos · ${counts.datasets} datasets`}
+              </p>
+            </div>
+          </header>
+
+          {activeArea === 'jobs' && !drillPath && (
+            <div className="summary-grid">
+              <article className="summary-card">
+                <div className="summary-label">
+                  Jobs no projeto
+                  <PlayCircle size={16} color="var(--accent)" />
+                </div>
+                <div className="summary-value">
+                  {counts.jobs} {counts.jobs === 1 ? 'job' : 'jobs'}
+                </div>
+                <div className="summary-sub">{scopedRuns.length} run(s) registrados</div>
+              </article>
+
+              <article className="summary-card">
+                <div className="summary-label">
+                  Melhor Acurácia (Val)
+                  <Layers size={16} color="var(--success)" />
+                </div>
+                <div className="summary-value">
+                  {bestRun?.finalAccuracy != null
+                    ? `${(bestRun.finalAccuracy * 100).toFixed(1)}%`
+                    : '—'}
+                </div>
+                <div className="summary-sub">{bestRun?.flowName ?? 'Nenhum run concluído'}</div>
+              </article>
+
+              <article className="summary-card">
+                <div className="summary-label">
+                  Computação Registrada
+                  <Clock size={16} color="var(--muted)" />
+                </div>
+                <div className="summary-value">{formatDuration(totalDuration)}</div>
+                <div className="summary-sub">{completedRuns.length} run(s) concluídos</div>
+              </article>
+            </div>
+          )}
+
+          <div className="data-table-wrap">
+            <div className="table-toolbar">
+              <span className="table-toolbar-meta">
+                {drillPath
+                  ? `${filteredItems.length} itens em ${drillNode?.name}`
+                  : `${filteredItems.length} de ${counts[activeArea]} ${AREA_META[activeArea].label.toLowerCase()}`}
+              </span>
+            </div>
+            <table className="data-table">
+              <thead>{activeArea === 'jobs' ? jobTableHeaders : otherTableHeaders}</thead>
+              <tbody>{renderRows(activeArea)}</tbody>
             </table>
           </div>
         </main>
       </div>
+
+      {newPrompt && (
+        <div className="modal-backdrop" onClick={closeNewPrompt}>
+          <div
+            className="modal-panel home-new-modal"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeNewPrompt();
+            }}
+          >
+            <div className="modal-header">
+              <strong>{newPromptTitle}</strong>
+              <button className="btn icon-btn" onClick={closeNewPrompt} title="Fechar">
+                <X size={13} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p className="home-new-desc">
+                Será criado em <code>{newPrompt.parentRel}</code>
+              </p>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Nome</label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleConfirmNew()}
+                  placeholder="Digite o nome..."
+                  autoFocus
+                />
+              </div>
+              <div className="home-new-actions">
+                <button className="btn" onClick={closeNewPrompt}>
+                  Cancelar
+                </button>
+                <button
+                  className="btn btn-primary"
+                  onClick={handleConfirmNew}
+                  disabled={!newName.trim()}
+                >
+                  Criar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

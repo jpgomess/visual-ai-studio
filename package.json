@@ -2,7 +2,7 @@
   "name": "visual-ai-studio",
   "version": "0.1.0",
   "description": "No-code visual programming desktop app for creating and training AI models",
-  "main": "dist-electron/main.js",
+  "main": "dist-electron/electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && tsc -p tsconfig.electron.json && electron .\"",
     "build": "tsc -p tsconfig.json && vite build && tsc -p tsconfig.electron.json",
@@ -15,6 +15,9 @@
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run build && npm run test"
   },
   "dependencies": {
+    "@fontsource/archivo": "^5.3.1",
+    "@fontsource/lato": "^5.3.1",
+    "@fontsource/source-code-pro": "^5.3.2",
     "@xyflow/react": "^12.4.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

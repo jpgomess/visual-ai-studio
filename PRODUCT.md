@@ -20,7 +20,7 @@ Readable experiment flow: the differentiator is the live graph with tensor-shape
 
 ## Operating Context
 
-Desktop app, pt-BR UI, projects on the local filesystem. Workflows: build an Architecture Flow, build a Training Flow that references it, train (real PyTorch or simulation), compare runs, run inference, export `.py` and checkpoints.
+Desktop app, pt-BR UI, projects on the local filesystem. A project opens on its home, which groups **Jobs**, **Modelos** and **Datasets**; opening a job enters its canvas. Workflows: build an Architecture Flow, build a Training Flow that references it, train (real PyTorch or simulation), compare runs, run inference, export `.py` and checkpoints.
 
 ## Capabilities and Constraints
 
@@ -33,7 +33,7 @@ Desktop app, pt-BR UI, projects on the local filesystem. Workflows: build an Arc
 
 ## Brand Commitments
 
-No external brand assets. Tone: technical, direct, calm, in pt-BR. The visual identity is the dark "studio" language documented in `DESIGN.md`.
+No external brand assets. Tone: technical, direct, calm, in pt-BR. The visual identity is the light **SynthGraph** technical IDE language documented in `DESIGN.md`, taken from the Stitch exports in `docs/design/`.
 
 ## Evidence on Hand
 

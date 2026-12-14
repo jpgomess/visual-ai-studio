@@ -102,79 +102,340 @@ function createDefaultNodeData(
   }
 }
 
-const DEMO_MODEL: FlowDocument = {
-  id: 'demo-model',
-  name: 'MLP_Base',
-  kind: 'model',
-  updatedAt: new Date().toISOString(),
-  nodes: [
-    {
-      id: 'm-in',
-      type: 'pipeline',
-      position: { x: 60, y: 180 },
-      data: createDefaultNodeData('input'),
-    },
-    {
-      id: 'm-d1',
-      type: 'pipeline',
-      position: { x: 320, y: 180 },
-      data: createDefaultNodeData('dense'),
-    },
-    {
-      id: 'm-out',
-      type: 'pipeline',
-      position: { x: 580, y: 180 },
-      data: createDefaultNodeData('output'),
-    },
-  ],
-  edges: [
-    { id: 'me1', source: 'm-in', target: 'm-d1', animated: true },
-    { id: 'me2', source: 'm-d1', target: 'm-out', animated: true },
-  ],
-};
+type ViewMode = 'home' | 'editor' | 'flow-window';
 
-const DEMO_FLOW: FlowDocument = {
-  id: 'demo-flow',
-  name: 'Treino_Inicial',
-  kind: 'training',
-  updatedAt: new Date().toISOString(),
-  nodes: [
-    {
-      id: 'd-ds',
+interface FlowWindowParams {
+  projectPath: string;
+  flowRelativePath: string;
+}
+
+function parseFlowWindowHash(): FlowWindowParams | null {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#/flow/')) return null;
+  const encoded = hash.slice('#/flow/'.length);
+  try {
+    const decoded = decodeURIComponent(encoded);
+    const [projectPath, flowRelativePath] = decoded.split('|', 2);
+    if (projectPath && flowRelativePath) {
+      return { projectPath, flowRelativePath };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function findNodeByPath(items: ProjectTreeItem[], relPath: string): ProjectTreeItem | null {
+  for (const item of items) {
+    if (item.relativePath === relPath) return item;
+    if (item.children) {
+      const found = findNodeByPath(item.children, relPath);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function FlowWindowView({
+  projectPath,
+  flowRelativePath,
+  onClose,
+}: {
+  projectPath: string;
+  flowRelativePath: string;
+  onClose: () => void;
+}) {
+  const [flowDoc, setFlowDoc] = useState<FlowDocument | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node<PipelineNodeData>>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+
+  const [isTraining, setIsTraining] = useState(false);
+  const [epochs, setEpochs] = useState<TrainingEpochEvent[]>([]);
+  const [logs, setLogs] = useState<string[]>([]);
+  const [exportedModelPath, setExportedModelPath] = useState<string | null>(null);
+
+  const activeRunRef = useRef<{
+    runId: string;
+    startedAt: number;
+    flowRelativePath: string;
+    flowName: string;
+    epochs: TrainingEpochEvent[];
+    logs: string[];
+    snapshotNodes: Node<PipelineNodeData>[];
+    snapshotEdges: Edge[];
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    window.electronAPI
+      ?.readFlow(projectPath, flowRelativePath)
+      .then((doc) => {
+        if (cancelled) return;
+        setFlowDoc(doc);
+        setNodes(
+          doc.nodes.map((n) => ({
+            id: n.id,
+            type: 'pipeline',
+            position: n.position,
+            data: n.data,
+          })),
+        );
+        setEdges(
+          doc.edges.map((e) => ({
+            id: e.id,
+            source: e.source,
+            target: e.target,
+            animated: e.animated ?? true,
+          })),
+        );
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err.message || 'Falha ao carregar fluxo');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectPath, flowRelativePath]);
+
+  const shapeInfo = useMemo(
+    () =>
+      inferFlowShapes(
+        nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
+        edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+      ),
+    [nodes, edges],
+  );
+
+  const decoratedNodes = useMemo(
+    () =>
+      nodes.map((n) => ({
+        ...n,
+        data: {
+          ...n.data,
+          _shapeLabel: shapeInfo[n.id]?.label,
+          _shapeError: shapeInfo[n.id]?.error,
+        },
+      })),
+    [nodes, shapeInfo],
+  );
+
+  const onConnect = useCallback(
+    (connection: Connection) => setEdges((eds) => addEdge({ ...connection, animated: true }, eds)),
+    [setEdges],
+  );
+
+  const addNode = (kind: NodeKind, presetModel?: { name: string; relativePath: string }) => {
+    const id = `n-${kind}-${Date.now()}`;
+    const newNode: Node<PipelineNodeData> = {
+      id,
       type: 'pipeline',
-      position: { x: 60, y: 180 },
-      data: createDefaultNodeData('dataset'),
-    },
-    {
-      id: 'd-l1',
-      type: 'pipeline',
-      position: { x: 330, y: 180 },
-      data: createDefaultNodeData('dense'),
-    },
-    {
-      id: 'd-out',
-      type: 'pipeline',
-      position: { x: 600, y: 180 },
-      data: createDefaultNodeData('output'),
-    },
-    {
-      id: 'd-tr',
-      type: 'pipeline',
-      position: { x: 860, y: 180 },
-      data: createDefaultNodeData('trainer'),
-    },
-  ],
-  edges: [
-    { id: 'de1', source: 'd-ds', target: 'd-l1', animated: true },
-    { id: 'de2', source: 'd-l1', target: 'd-out', animated: true },
-    { id: 'de3', source: 'd-out', target: 'd-tr', animated: true },
-  ],
-};
+      position: { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 },
+      data: createDefaultNodeData(kind, presetModel),
+    };
+    setNodes((nds) => [...nds, newNode]);
+  };
+
+  const updateNodeData = (id: string, patch: Partial<PipelineNodeData>) => {
+    setNodes((nds) =>
+      nds.map((n) =>
+        n.id === id ? { ...n, data: { ...n.data, ...patch } as PipelineNodeData } : n,
+      ),
+    );
+  };
+
+  const deleteNode = (id: string) => {
+    setNodes((nds) => nds.filter((n) => n.id !== id));
+    setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
+  };
+
+  const resolveModelsForFlow = useCallback(async (): Promise<Record<string, FlowDocument>> => {
+    const map: Record<string, FlowDocument> = {};
+    if (!window.electronAPI) return map;
+    for (const n of nodes) {
+      if (n.data.kind === 'model_ref' && n.data.modelRelativePath) {
+        const doc = await window.electronAPI.readFlow(projectPath, n.data.modelRelativePath);
+        map[n.data.modelRelativePath] = doc;
+      }
+    }
+    return map;
+  }, [nodes, projectPath]);
+
+  const handleStartTraining = async () => {
+    const resolvedModels = await resolveModelsForFlow();
+    const runId = `run-${Date.now()}`;
+    setEpochs([]);
+    setLogs([]);
+    setExportedModelPath(null);
+    setIsTraining(true);
+
+    activeRunRef.current = {
+      runId,
+      startedAt: Date.now(),
+      flowRelativePath,
+      flowName: flowDoc?.name ?? 'Fluxo',
+      epochs: [],
+      logs: [],
+      snapshotNodes: nodes,
+      snapshotEdges: edges,
+    };
+
+    const resolvedSpecModels: Record<
+      string,
+      {
+        name: string;
+        nodes: Array<{ id: string; data: PipelineNodeData }>;
+        edges: Array<{ source: string; target: string }>;
+      }
+    > = {};
+    for (const [k, v] of Object.entries(resolvedModels)) {
+      resolvedSpecModels[k] = {
+        name: v.name,
+        nodes: v.nodes.map((n) => ({ id: n.id, data: n.data })),
+        edges: v.edges.map((e) => ({ source: e.source, target: e.target })),
+      };
+    }
+
+    await window.electronAPI?.startTraining({
+      projectPath,
+      flowRelativePath,
+      flowName: flowDoc?.name ?? 'Fluxo',
+      runId,
+      outputDir: '',
+      nodes: nodes.map((n) => ({ id: n.id, data: n.data })),
+      edges: edges.map((e) => ({ source: e.source, target: e.target })),
+      resolvedModels: resolvedSpecModels,
+    });
+  };
+
+  const handleStopTraining = async () => {
+    await window.electronAPI?.stopTraining();
+    setIsTraining(false);
+  };
+
+  const handleExportPy = async () => {
+    if (!flowDoc) return;
+    const resolved = await resolveModelsForFlow();
+    const currentDoc: FlowDocument = {
+      ...flowDoc,
+      nodes: nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
+      edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+    };
+    const code = generatePyTorchCode(currentDoc, resolved);
+    await window.electronAPI?.savePythonFile(`${flowDoc.name}.py`, code);
+  };
+
+  const handleSave = async () => {
+    if (!flowDoc || !window.electronAPI) return;
+    const updatedDoc: FlowDocument = {
+      ...flowDoc,
+      updatedAt: new Date().toISOString(),
+      nodes: nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
+      edges: edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        animated: e.animated,
+      })),
+    };
+    await window.electronAPI.saveFlow(projectPath, flowRelativePath, updatedDoc);
+  };
+
+  if (!flowDoc) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          height: '100vh',
+          background: '#f9f9ff',
+        }}
+      >
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Carregando fluxo...</div>
+          <div style={{ color: '#434750' }}>{flowRelativePath}</div>
+        </div>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          height: '100vh',
+          background: '#f9f9ff',
+        }}
+      >
+        <div
+          style={{
+            textAlign: 'center',
+            padding: 24,
+            background: '#fff',
+            borderRadius: 8,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+          }}
+        >
+          <h2 style={{ color: '#ba1a1a', marginBottom: 8 }}>Erro ao carregar fluxo</h2>
+          <p style={{ color: '#434750' }}>{error}</p>
+          <button className="btn btn-primary" style={{ marginTop: 16 }} onClick={onClose}>
+            Fechar
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!flowDoc) {
+    return null;
+  }
+
+  return (
+    <FlowEditor
+      projectName={flowDoc.name}
+      tabs={[{ relativePath: flowRelativePath, doc: flowDoc }]}
+      activeTabPath={flowRelativePath}
+      nodes={decoratedNodes}
+      edges={edges}
+      availableModels={[]}
+      pythonStatus={null}
+      isTraining={isTraining}
+      epochs={epochs}
+      logs={logs}
+      exportedModelPath={exportedModelPath}
+      onBackToHome={onClose}
+      onSelectTab={() => {}}
+      onCloseTab={onClose}
+      onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
+      onConnect={onConnect}
+      onAddNode={addNode}
+      onUpdateNodeData={updateNodeData}
+      onDeleteNode={deleteNode}
+      onOpenModelRef={(rel) =>
+        window.electronAPI?.openFlowWindow(projectPath, rel, 'Modelo Referenciado')
+      }
+      onSave={handleSave}
+      onExportPy={handleExportPy}
+      onOpenRunsModal={() => {}}
+      onStartTraining={handleStartTraining}
+      onStopTraining={handleStopTraining}
+      onExportModel={() => {}}
+    />
+  );
+}
 
 export default function App() {
+  const flowWindowParams = parseFlowWindowHash();
+  const isFlowWindow = flowWindowParams !== null;
+
   const [project, setProject] = useState<ProjectEntry | null>(null);
   const [tree, setTree] = useState<ProjectTreeItem[]>([]);
-  const [viewMode, setViewMode] = useState<'home' | 'editor'>('home');
+  const [viewMode, setViewMode] = useState<ViewMode>(isFlowWindow ? 'flow-window' : 'home');
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activeTabPath, setActiveTabPath] = useState<string | null>(null);
   const [runs, setRuns] = useState<RunRecord[]>([]);
@@ -293,33 +554,13 @@ export default function App() {
     [setEdges, setNodes],
   );
 
-  const openFlowInEditor = useCallback(
-    async (relativePath: string) => {
-      const existing = tabs.find((t) => t.relativePath === relativePath);
-      if (existing) {
-        setActiveTabPath(relativePath);
-        syncCanvasFromTab(existing);
-        setViewMode('editor');
-        return;
-      }
-      if (!project) return;
-      if (!window.electronAPI) {
-        const doc = relativePath.endsWith('.model.vai.json') ? DEMO_MODEL : DEMO_FLOW;
-        const tab: EditorTab = { relativePath, doc };
-        setTabs((prev) => [...prev, tab]);
-        setActiveTabPath(relativePath);
-        syncCanvasFromTab(tab);
-        setViewMode('editor');
-        return;
-      }
-      const doc = await window.electronAPI.readFlow(project.path, relativePath);
-      const newTab: EditorTab = { relativePath, doc };
-      setTabs((prev) => [...prev, newTab]);
-      setActiveTabPath(relativePath);
-      syncCanvasFromTab(newTab);
-      setViewMode('editor');
+  const openFlowInNewWindow = useCallback(
+    async (relativePath: string, flowName?: string) => {
+      if (!project || !window.electronAPI) return;
+      const name = flowName ?? findNodeByPath(tree, relativePath)?.name ?? 'Fluxo';
+      await window.electronAPI.openFlowWindow(project.path, relativePath, name);
     },
-    [project, syncCanvasFromTab, tabs],
+    [project, tree],
   );
 
   const handleOpenProject = async (projectPath: string) => {
@@ -342,42 +583,42 @@ export default function App() {
     });
     setTree([
       {
-        name: 'workareas',
-        relativePath: 'workareas',
+        name: 'projetos',
+        relativePath: 'projetos',
         type: 'folder',
         children: [
           {
             name: 'Experimentos_Base',
-            relativePath: 'workareas/Experimentos_Base',
+            relativePath: 'projetos/Experimentos_Base',
             type: 'folder',
             children: [
               {
                 name: 'models',
-                relativePath: 'workareas/Experimentos_Base/models',
+                relativePath: 'projetos/Experimentos_Base/models',
                 type: 'folder',
                 children: [
                   {
                     name: 'MLP_Base',
-                    relativePath: 'workareas/Experimentos_Base/models/MLP_Base.model.vai.json',
+                    relativePath: 'projetos/Experimentos_Base/models/MLP_Base.model.vai.json',
                     type: 'model',
                   },
                 ],
               },
               {
                 name: 'jobs',
-                relativePath: 'workareas/Experimentos_Base/jobs',
+                relativePath: 'projetos/Experimentos_Base/jobs',
                 type: 'folder',
                 children: [
                   {
                     name: 'Treino_Inicial',
-                    relativePath: 'workareas/Experimentos_Base/jobs/Treino_Inicial.train.vai.json',
+                    relativePath: 'projetos/Experimentos_Base/jobs/Treino_Inicial.train.vai.json',
                     type: 'training',
                   },
                 ],
               },
               {
                 name: 'datasets',
-                relativePath: 'workareas/Experimentos_Base/datasets',
+                relativePath: 'projetos/Experimentos_Base/datasets',
                 type: 'folder',
                 children: [],
               },
@@ -425,11 +666,6 @@ export default function App() {
     if (!project || !window.electronAPI) return;
     const res = await window.electronAPI.createFlow(project.path, parentRel, name, kind);
     setTree(res.tree);
-    const tab: EditorTab = { relativePath: res.relativePath, doc: res.doc };
-    setTabs((prev) => [...prev, tab]);
-    setActiveTabPath(res.relativePath);
-    syncCanvasFromTab(tab);
-    setViewMode('editor');
   };
 
   const handleCreateFolder = async (parentRel: string, name: string) => {
@@ -591,6 +827,17 @@ export default function App() {
     return generatePyTorchCode(currentDoc, {});
   }, [activeTab, edges, nodes]);
 
+  // Render Flow Window
+  if (isFlowWindow && flowWindowParams) {
+    return (
+      <FlowWindowView
+        projectPath={flowWindowParams.projectPath}
+        flowRelativePath={flowWindowParams.flowRelativePath}
+        onClose={() => window.close()}
+      />
+    );
+  }
+
   if (!project) {
     return <ProjectHub onOpenProject={handleOpenProject} onEnterDemoMode={handleEnterDemoMode} />;
   }
@@ -602,12 +849,11 @@ export default function App() {
           project={project}
           tree={tree}
           runs={runs}
+          pythonStatus={pythonStatus}
           onBackToWelcome={() => setProject(null)}
-          onOpenFlow={openFlowInEditor}
+          onOpenFlow={openFlowInNewWindow}
           onCreateFlow={handleCreateFlow}
           onCreateFolder={handleCreateFolder}
-          onOpenRunsModal={() => setShowRunsModal(true)}
-          onExportCheckpoint={(ckpt) => window.electronAPI?.saveModelFile(ckpt)}
         />
       ) : (
         <FlowEditor
@@ -638,7 +884,10 @@ export default function App() {
           onAddNode={addNode}
           onUpdateNodeData={updateNodeData}
           onDeleteNode={deleteNode}
-          onOpenModelRef={openFlowInEditor}
+          onOpenModelRef={(rel) => {
+            const model = availableModels.find((m) => m.relativePath === rel);
+            openFlowInNewWindow(rel, model?.name ?? 'Modelo Referenciado');
+          }}
           onSave={saveActiveTab}
           onExportPy={handleExportPy}
           onOpenRunsModal={() => setShowRunsModal(true)}

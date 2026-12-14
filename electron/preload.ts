@@ -44,6 +44,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveFlow: (projectPath: string, relativePath: string, doc: FlowDocument): Promise<void> =>
     ipcRenderer.invoke('project:saveFlow', projectPath, relativePath, doc),
 
+  openFlowWindow: (
+    projectPath: string,
+    flowRelativePath: string,
+    flowName: string,
+  ): Promise<{ success: boolean }> =>
+    ipcRenderer.invoke('flow:open', projectPath, flowRelativePath, flowName),
+
   listRuns: (projectPath: string, flowRelativePath?: string): Promise<RunRecord[]> =>
     ipcRenderer.invoke('runs:list', projectPath, flowRelativePath),
   saveRun: (projectPath: string, run: RunRecord): Promise<void> =>

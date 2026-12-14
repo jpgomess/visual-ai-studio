@@ -5,8 +5,8 @@
 1. **Renderer (`src/`)**
    - `src/App.tsx`: Studio shell and orchestration. Owns project state, tabs, canvas state, run lifecycle and the switch between project home and flow editor.
    - `src/components/ProjectHub.tsx`: Recent-project welcome screen (open, create, demo mode).
-   - `src/components/ProjectHome.tsx`: Project dashboard with work-area tree, Miller columns, search and run table.
-   - `src/components/FlowEditor.tsx`: React Flow canvas, tab bar, node catalog, inspector and training panel for an open flow.
+   - `src/components/ProjectHome.tsx`: Project home — 256 px project sidebar with the `Projetos` tree, Jobs / Modelos / Datasets area tabs, detail panel, selection-scoped run table and the create/edit modals.
+   - `src/components/FlowEditor.tsx`: Job canvas — command bar with the flow mode tabs, component library, React Flow canvas, node inspector and training panel for an open flow.
    - `src/components/NodeInspector.tsx` & `PipelineNode.tsx`: Custom React Flow node with live shape badges and parameter forms for every node kind.
    - `src/components/RunsModal.tsx`: Side-by-side run comparison charts, inference tester and `.py` code preview/export.
    - `src/utils/shapeInference.ts`: Topological-sort tensor shape propagation (`[B, C, H, W]` / `[B, F]`) and mismatch detection.
@@ -14,19 +14,28 @@
 
 2. **Electron Main & Preload (`electron/`)**
    - `electron/main.ts`: Window lifecycle, native dialogs, Python/PyTorch detection, training process runner + simulation fallback, and inference runner.
-   - `electron/projectStore.ts`: Filesystem CRUD for projects, work areas (`workareas/<name>/{models,jobs,datasets}`), shared models (`shared/models`), flows and `runs/<runId>/run.json`.
+   - `electron/projectStore.ts`: Filesystem CRUD for projects, work areas (`projetos/<name>/{models,jobs,datasets}`), shared models (`shared/models`), flows and `runs/<runId>/run.json`.
    - `electron/preload.ts`: Context-isolated `window.electronAPI` bridge (typed in `src/global.d.ts`).
 
 3. **Python PyTorch Backend (`backend/`)**
    - `backend/train.py`: Builds `VisualGraphModule(nn.Module)` dynamically from the DAG JSON (`LazyLinear`, `LazyConv2d`, `Add`, `Concat`, nested `model_ref`), loads `csv` / `ImageFolder` / `synthetic` datasets, trains with `Adam`/`AdamW`/`SGD` + schedulers + early stopping, emits JSON-lines to stdout, and saves `best.pt` / `last.pt`.
    - `backend/infer.py`: Loads a saved checkpoint and `pipeline.json` to run inference on feature rows.
 
+## Renderer shell
+
+The target shell follows the SynthGraph design in [`DESIGN.md`](../DESIGN.md), sourced from the Stitch exports in `docs/design/`:
+
+- **Project home:** 48 px command bar, project sidebar, area tabs (Jobs / Modelos / Datasets), summary cards and tables.
+- **Job canvas:** command bar with Edit Graph / Training / Evaluation tabs, 256 px component library, fluid graph canvas with a 40 px sub-toolbar, 320 px inspector.
+
+`src/index.css` still carries the previous dark token set; the light SynthGraph token migration is tracked in [`ROADMAP.md`](ROADMAP.md) and changes no type or IPC contract.
+
 ## Project layout on disk
 
 ```
 <Projeto>/
 ├── project.vai.json
-├── workareas/
+├── projetos/
 │   └── <Área>/
 │       ├── models/   # *.model.vai.json
 │       ├── jobs/     # *.train.vai.json
@@ -40,7 +49,7 @@
         └── last.pt
 ```
 
-Projects created before ADR-0002 may still use top-level `models/` and `pipelines/`; they open as legacy folders and are not migrated automatically.
+Projects created before ADR-0002 may still use top-level `models/` and `pipelines/`; they open as legacy folders and are not migrated automatically. Projects created with the old `workareas/` root are migrated to `projetos/` when opened.
 
 ## Contracts
 

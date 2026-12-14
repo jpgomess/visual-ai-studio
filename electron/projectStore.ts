@@ -13,6 +13,69 @@ function getRecentFile(): string {
   return path.join(app.getPath('userData'), 'recent-projects.json');
 }
 
+const LEGACY_WORKAREAS_ROOT = 'workareas';
+const LEGACY_PROJECTS_ROOT = 'projetos';
+
+function rewriteLegacyFlowRefs(dir: string): void {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      rewriteLegacyFlowRefs(full);
+      continue;
+    }
+    if (!entry.name.endsWith('.model.vai.json') && !entry.name.endsWith('.train.vai.json')) {
+      continue;
+    }
+    const raw = fs.readFileSync(full, 'utf-8');
+    if (!raw.includes(`${LEGACY_WORKAREAS_ROOT}/`) && !raw.includes(`${LEGACY_PROJECTS_ROOT}/`))
+      continue;
+    fs.writeFileSync(
+      full,
+      raw.split(`${LEGACY_WORKAREAS_ROOT}/`).join('').split(`${LEGACY_PROJECTS_ROOT}/`).join(''),
+      'utf-8',
+    );
+  }
+}
+
+// Rename the old `workareas/` or `projetos/` root so older projects keep opening.
+function migrateLegacyWorkAreas(projectPath: string): void {
+  const legacyWorkareas = path.join(projectPath, LEGACY_WORKAREAS_ROOT);
+  const legacyProjetos = path.join(projectPath, LEGACY_PROJECTS_ROOT);
+  if (!fs.existsSync(legacyWorkareas) && !fs.existsSync(legacyProjetos)) return;
+  if (fs.existsSync(path.join(projectPath, 'models'))) return;
+  if (fs.existsSync(legacyWorkareas)) {
+    fs.renameSync(legacyWorkareas, path.join(projectPath, 'models'));
+  }
+  if (fs.existsSync(legacyProjetos)) {
+    // Could be multiple workareas; merge models/jobs/datasets from each
+    for (const wa of fs.readdirSync(legacyProjetos, { withFileTypes: true })) {
+      if (!wa.isDirectory()) continue;
+      const waPath = path.join(legacyProjetos, wa.name);
+      for (const sub of ['models', 'jobs', 'datasets']) {
+        const src = path.join(waPath, sub);
+        const dst = path.join(projectPath, sub);
+        if (fs.existsSync(src)) {
+          fs.mkdirSync(dst, { recursive: true });
+          for (const file of fs.readdirSync(src)) {
+            fs.copyFileSync(path.join(src, file), path.join(dst, file));
+          }
+        }
+      }
+    }
+    fs.rmSync(legacyProjetos, { recursive: true, force: true });
+  }
+  rewriteLegacyFlowRefs(projectPath);
+}
+
+function ensureProjectScaffold(projectPath: string): void {
+  fs.mkdirSync(path.join(projectPath, 'models'), { recursive: true });
+  fs.mkdirSync(path.join(projectPath, 'jobs'), { recursive: true });
+  fs.mkdirSync(path.join(projectPath, 'datasets'), { recursive: true });
+  fs.mkdirSync(path.join(projectPath, 'shared', 'models'), { recursive: true });
+  fs.mkdirSync(path.join(projectPath, 'runs'), { recursive: true });
+}
+
 export function getRecentProjects(): ProjectEntry[] {
   const file = getRecentFile();
   if (!fs.existsSync(file)) return [];
@@ -37,120 +100,21 @@ export function touchRecentProject(name: string, projectPath: string): ProjectEn
 
 export function createDefaultFlowDocument(name: string, kind: FlowKind): FlowDocument {
   const id = `flow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  if (kind === 'model') {
-    return {
-      id,
-      name,
-      kind: 'model',
-      updatedAt: new Date().toISOString(),
-      nodes: [
-        {
-          id: 'm-in',
-          type: 'pipeline',
-          position: { x: 60, y: 180 },
-          data: { kind: 'input', label: 'Input', shapeText: '8' },
-        },
-        {
-          id: 'm-d1',
-          type: 'pipeline',
-          position: { x: 300, y: 180 },
-          data: { kind: 'dense', label: 'Dense (64)', units: 64, activation: 'relu', dropout: 0.1 },
-        },
-        {
-          id: 'm-d2',
-          type: 'pipeline',
-          position: { x: 540, y: 180 },
-          data: { kind: 'dense', label: 'Dense (32)', units: 32, activation: 'relu', dropout: 0 },
-        },
-        {
-          id: 'm-out',
-          type: 'pipeline',
-          position: { x: 780, y: 180 },
-          data: { kind: 'output', label: 'Output', units: 2, activation: 'none' },
-        },
-      ],
-      edges: [
-        { id: 'me1', source: 'm-in', target: 'm-d1', animated: true },
-        { id: 'me2', source: 'm-d1', target: 'm-d2', animated: true },
-        { id: 'me3', source: 'm-d2', target: 'm-out', animated: true },
-      ],
-    };
-  }
-
+  // Return blank whiteboard - user builds from scratch
   return {
     id,
     name,
-    kind: 'training',
+    kind,
     updatedAt: new Date().toISOString(),
-    nodes: [
-      {
-        id: 't-ds',
-        type: 'pipeline',
-        position: { x: 60, y: 180 },
-        data: {
-          kind: 'dataset',
-          label: 'Dataset',
-          sourceType: 'synthetic',
-          filePath: '',
-          targetColumn: 'target',
-          taskType: 'classification',
-          trainSplit: 0.8,
-          imageSize: 64,
-          numFeatures: 8,
-          numClasses: 2,
-        },
-      },
-      {
-        id: 't-d1',
-        type: 'pipeline',
-        position: { x: 330, y: 180 },
-        data: { kind: 'dense', label: 'Dense (64)', units: 64, activation: 'relu', dropout: 0.1 },
-      },
-      {
-        id: 't-out',
-        type: 'pipeline',
-        position: { x: 600, y: 180 },
-        data: { kind: 'output', label: 'Output', units: 2, activation: 'none' },
-      },
-      {
-        id: 't-tr',
-        type: 'pipeline',
-        position: { x: 860, y: 180 },
-        data: {
-          kind: 'trainer',
-          label: 'Trainer',
-          optimizer: 'adam',
-          learningRate: 0.001,
-          scheduler: 'none',
-          epochs: 15,
-          batchSize: 32,
-          loss: 'cross_entropy',
-          earlyStoppingPatience: 0,
-          device: 'auto',
-        },
-      },
-    ],
-    edges: [
-      { id: 'te1', source: 't-ds', target: 't-d1', animated: true },
-      { id: 'te2', source: 't-d1', target: 't-out', animated: true },
-      { id: 'te3', source: 't-out', target: 't-tr', animated: true },
-    ],
+    nodes: [],
+    edges: [],
   };
-}
-
-function ensureWorkAreaScaffold(projectPath: string, workAreaName: string) {
-  const waRoot = path.join(projectPath, 'workareas', workAreaName);
-  fs.mkdirSync(path.join(waRoot, 'models'), { recursive: true });
-  fs.mkdirSync(path.join(waRoot, 'jobs'), { recursive: true });
-  fs.mkdirSync(path.join(waRoot, 'datasets'), { recursive: true });
 }
 
 export function createProject(parentDir: string, name: string): ProjectEntry {
   const safeName = name.trim() || 'NovoProjetoAI';
   const projectPath = path.join(parentDir, safeName);
-  fs.mkdirSync(path.join(projectPath, 'shared', 'models'), { recursive: true });
-  fs.mkdirSync(path.join(projectPath, 'runs'), { recursive: true });
-  ensureWorkAreaScaffold(projectPath, 'Experimentos_Base');
+  ensureProjectScaffold(projectPath);
 
   fs.writeFileSync(
     path.join(projectPath, 'project.vai.json'),
@@ -158,78 +122,18 @@ export function createProject(parentDir: string, name: string): ProjectEntry {
     'utf-8',
   );
 
+  // Create blank model
   const modelDoc = createDefaultFlowDocument('MLP_Base', 'model');
   fs.writeFileSync(
-    path.join(projectPath, 'workareas', 'Experimentos_Base', 'models', 'MLP_Base.model.vai.json'),
+    path.join(projectPath, 'models', 'MLP_Base.model.vai.json'),
     JSON.stringify(modelDoc, null, 2),
     'utf-8',
   );
 
-  const trainDoc: FlowDocument = {
-    id: `flow-${Date.now() + 1}`,
-    name: 'Treino_Inicial',
-    kind: 'training',
-    updatedAt: new Date().toISOString(),
-    nodes: [
-      {
-        id: 't-ds',
-        type: 'pipeline',
-        position: { x: 60, y: 180 },
-        data: {
-          kind: 'dataset',
-          label: 'Dataset',
-          sourceType: 'synthetic',
-          filePath: '',
-          targetColumn: 'target',
-          taskType: 'classification',
-          trainSplit: 0.8,
-          imageSize: 64,
-          numFeatures: 8,
-          numClasses: 2,
-        },
-      },
-      {
-        id: 't-mod',
-        type: 'pipeline',
-        position: { x: 350, y: 180 },
-        data: {
-          kind: 'model_ref',
-          label: 'Modelo: MLP_Base',
-          modelRelativePath: 'workareas/Experimentos_Base/models/MLP_Base.model.vai.json',
-          modelName: 'MLP_Base',
-        },
-      },
-      {
-        id: 't-tr',
-        type: 'pipeline',
-        position: { x: 640, y: 180 },
-        data: {
-          kind: 'trainer',
-          label: 'Trainer',
-          optimizer: 'adam',
-          learningRate: 0.001,
-          scheduler: 'none',
-          epochs: 15,
-          batchSize: 32,
-          loss: 'cross_entropy',
-          earlyStoppingPatience: 0,
-          device: 'auto',
-        },
-      },
-    ],
-    edges: [
-      { id: 'te1', source: 't-ds', target: 't-mod', animated: true },
-      { id: 'te2', source: 't-mod', target: 't-tr', animated: true },
-    ],
-  };
+  // Create blank training job
+  const trainDoc = createDefaultFlowDocument('Treino_Inicial', 'training');
   fs.writeFileSync(
-    path.join(
-      projectPath,
-      'workareas',
-      'Experimentos_Base',
-      'jobs',
-      'Treino_Inicial.train.vai.json',
-    ),
+    path.join(projectPath, 'jobs', 'Treino_Inicial.train.vai.json'),
     JSON.stringify(trainDoc, null, 2),
     'utf-8',
   );
@@ -252,15 +156,14 @@ export function openProject(projectPath: string): {
       // ignore
     }
   } else {
-    fs.mkdirSync(path.join(projectPath, 'shared', 'models'), { recursive: true });
-    fs.mkdirSync(path.join(projectPath, 'runs'), { recursive: true });
-    ensureWorkAreaScaffold(projectPath, 'Experimentos_Base');
+    ensureProjectScaffold(projectPath);
     fs.writeFileSync(
       metaFile,
       JSON.stringify({ name, createdAt: new Date().toISOString() }, null, 2),
       'utf-8',
     );
   }
+  migrateLegacyWorkAreas(projectPath);
   touchRecentProject(name, projectPath);
   return {
     project: { name, path: projectPath, lastOpenedAt: new Date().toISOString() },
@@ -276,7 +179,12 @@ export function scanProjectTree(projectPath: string, currentRel = ''): ProjectTr
   const items: ProjectTreeItem[] = [];
 
   for (const entry of entries) {
-    if (entry.name.startsWith('.') || entry.name === 'runs' || entry.name === 'project.vai.json') {
+    if (
+      entry.name.startsWith('.') ||
+      entry.name === 'runs' ||
+      entry.name === 'project.vai.json' ||
+      entry.name === 'shared'
+    ) {
       continue;
     }
     const rel = currentRel ? `${currentRel}/${entry.name}` : entry.name;
@@ -316,10 +224,6 @@ export function createFolder(
 ): ProjectTreeItem[] {
   const target = path.join(projectPath, parentRel, folderName.trim());
   fs.mkdirSync(target, { recursive: true });
-  // Se estiver criando uma workarea sob 'workareas', cria subpastas models/jobs/datasets
-  if (parentRel === 'workareas') {
-    ensureWorkAreaScaffold(projectPath, folderName.trim());
-  }
   return scanProjectTree(projectPath);
 }
 

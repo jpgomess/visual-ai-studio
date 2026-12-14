@@ -42,11 +42,13 @@ export function ProjectHub({ onOpenProject, onEnterDemoMode }: ProjectHubProps) 
   return (
     <div className="hub-container">
       <div className="hub-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-          <BrainCircuit size={28} color="#3b82f6" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 8 }}>
+          <span className="hub-mark">
+            <BrainCircuit size={22} />
+          </span>
           <div>
-            <h1 style={{ margin: 0, fontSize: 22 }}>Visual AI Studio</h1>
-            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
+            <h1 style={{ margin: 0, fontSize: 24 }}>Visual AI Studio</h1>
+            <p style={{ margin: '2px 0 0', color: 'var(--muted)', fontSize: 13 }}>
               Ambiente visual para arquiteturas de redes neurais, pipelines de treino e
               experimentos.
             </p>
