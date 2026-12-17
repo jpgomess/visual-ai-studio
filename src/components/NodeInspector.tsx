@@ -558,6 +558,25 @@ export function NodeInspector({ node, availableModels, onChange, onDelete }: Nod
             </div>
           </>
         )}
+
+        {data.kind === 'replicate' && (
+          <div className="field">
+            <label>Número de Saídas</label>
+            <select
+              value={data.outputs}
+              onChange={(e) => onChange(node.id, { outputs: Number(e.target.value) })}
+            >
+              {Array.from({ length: 7 }, (_, i) => i + 2).map((n) => (
+                <option key={n} value={n}>
+                  {n} saídas
+                </option>
+              ))}
+            </select>
+            <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+              Cada saída pode conectar a um nó diferente. Preserva o shape do tensor.
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

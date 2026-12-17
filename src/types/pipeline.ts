@@ -13,7 +13,8 @@ export type NodeKind =
   | 'concat'
   | 'output'
   | 'model_ref'
-  | 'trainer';
+  | 'trainer'
+  | 'replicate';
 
 export type ActivationType = 'relu' | 'gelu' | 'silu' | 'sigmoid' | 'tanh' | 'softmax' | 'none';
 
@@ -118,6 +119,12 @@ export interface TrainerNodeData extends Record<string, unknown> {
   device: 'auto' | 'cpu' | 'cuda';
 }
 
+export interface ReplicateNodeData extends Record<string, unknown> {
+  kind: 'replicate';
+  label: string;
+  outputs: number; // number of output handles (1-8)
+}
+
 export type PipelineNodeData =
   | InputNodeData
   | DatasetNodeData
@@ -131,7 +138,8 @@ export type PipelineNodeData =
   | ConcatNodeData
   | OutputNodeData
   | ModelRefNodeData
-  | TrainerNodeData;
+  | TrainerNodeData
+  | ReplicateNodeData;
 
 export interface FlowNode {
   id: string;

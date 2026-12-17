@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   ReactFlow,
   Background,
-  Controls,
   MiniMap,
   type Connection,
   type Edge,
@@ -10,7 +9,10 @@ import {
   type Node,
   type NodeChange,
   type ReactFlowInstance,
+  type OnSelectionChangeParams,
+  SelectionMode,
 } from '@xyflow/react';
+import CustomConnectionLine from './CustomConnectionLine';
 import {
   ArrowLeft,
   BookOpen,
@@ -21,7 +23,6 @@ import {
   Maximize2,
   Play,
   Plus,
-  Save,
   Search,
   Square,
   X,
@@ -33,6 +34,7 @@ import { NodeIcon } from './NodeIcon';
 import { CATEGORY_DOT_COLORS } from './nodeVisuals';
 import { PipelineNode } from './PipelineNode';
 import { TrainingPanel } from './TrainingPanel';
+import { canConnect } from '../utils/connectionValidation';
 import type {
   FlowDocument,
   NodeKind,
@@ -66,6 +68,7 @@ const CATALOG_ITEMS: CatalogItem[] = [
   { kind: 'add', label: 'Add (Skip)' },
   { kind: 'concat', label: 'Concat' },
   { kind: 'output', label: 'Output' },
+  { kind: 'replicate', label: 'Replicate' },
   { kind: 'trainer', label: 'Trainer' },
 ];
 
@@ -87,7 +90,7 @@ const CATEGORIES: Array<{
   {
     id: 'activation',
     label: 'Activation & Merge',
-    kinds: ['batchnorm', 'dropout', 'add', 'concat'],
+    kinds: ['batchnorm', 'dropout', 'add', 'concat', 'replicate'],
   },
   {
     id: 'pooling',
@@ -166,6 +169,12 @@ const NODE_DOCS: Record<NodeKind, { title: string; summary: string; shapeTip: st
       'Configura otimizador (Adam/AdamW/SGD), scheduler, loss, épocas, early stopping e device.',
     shapeTip: 'Salva automaticamente best.pt, last.pt e métricas no histórico de Runs.',
   },
+  replicate: {
+    title: 'Replicate (Divisor de Tensor)',
+    summary:
+      'Duplica o tensor de entrada para múltiplas saídas, permitindo conectar o mesmo dado a vários nós.',
+    shapeTip: 'Configure o número de saídas (1-8). Preserva o shape do tensor de entrada.',
+  },
 };
 
 interface FlowEditorProps {
@@ -186,11 +195,28 @@ interface FlowEditorProps {
   onNodesChange: (changes: NodeChange<Node<PipelineNodeData>>[]) => void;
   onEdgesChange: (changes: EdgeChange<Edge>[]) => void;
   onConnect: (connection: Connection) => void;
-  onAddNode: (kind: NodeKind, presetModel?: { name: string; relativePath: string }) => void;
+  onAddNode: (
+    kind: NodeKind,
+    presetModel?: { name: string; relativePath: string },
+    selectedNodeIds?: string[],
+    viewportCenter?: { x: number; y: number },
+    onSetSelection?: (ids: string[]) => void,
+    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null
+  ) => void;
+  onPasteNodes: (
+    items: Array<{ data: PipelineNodeData; position: { x: number; y: number } }>,
+    edges: Array<{
+      sourceIndex: number;
+      targetIndex: number;
+      sourceHandle?: string | null;
+      targetHandle?: string | null;
+    }>,
+    onCreated?: (ids: string[]) => void,
+  ) => void;
   onUpdateNodeData: (id: string, patch: Partial<PipelineNodeData>) => void;
   onDeleteNode: (id: string) => void;
+  onSetSelection: (ids: string[]) => void;
   onOpenModelRef: (relativePath: string) => void;
-  onSave: () => void;
   onExportPy: () => void;
   onOpenRunsModal: () => void;
   onStartTraining: () => void;
@@ -217,17 +243,17 @@ export function FlowEditor({
   onEdgesChange,
   onConnect,
   onAddNode,
+  onPasteNodes,
   onUpdateNodeData,
   onDeleteNode,
   onOpenModelRef,
-  onSave,
   onExportPy,
   onOpenRunsModal,
   onStartTraining,
   onStopTraining,
   onExportModel,
 }: FlowEditorProps) {
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<
     Node<PipelineNodeData>,
     Edge
@@ -235,25 +261,227 @@ export function FlowEditor({
   const [catalogTab, setCatalogTab] = useState<'modules' | 'models'>('modules');
   const [filterText, setFilterText] = useState('');
   const [enabledByPath, setEnabledByPath] = useState<Record<string, boolean>>({});
+  const canvasWrapRef = useRef<HTMLDivElement>(null);
+
+  // Center of the currently visible (zoomed/panned) canvas area, in flow
+  // coordinates. screenToFlowPosition expects client (window) coordinates,
+  // so use the canvas element's bounding rect center.
+  const getViewportCenter = useCallback((): { x: number; y: number } | undefined => {
+    if (!flowInstance || !(flowInstance as any).viewportInitialized) return undefined;
+    try {
+      const rect = canvasWrapRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0 || rect.height === 0) return undefined;
+      return flowInstance.screenToFlowPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      });
+    } catch {
+      return undefined;
+    }
+  }, [flowInstance]);
 
   const activeTab = tabs.find((t) => t.relativePath === activeTabPath) ?? tabs[0];
   const enabled = enabledByPath[activeTabPath] ?? true;
 
+  // Handle multi-selection from ReactFlow
+  const onSelectionChange = useCallback((params: OnSelectionChangeParams) => {
+    setSelectedNodeIds(params.nodes.map((n) => n.id));
+  }, []);
+
+  // --- Clipboard (copy/cut/paste/duplicate) for the context menu ---
+  interface ClipboardEdge {
+    sourceIndex: number;
+    targetIndex: number;
+    sourceHandle?: string | null;
+    targetHandle?: string | null;
+  }
+  interface ClipboardData {
+    nodes: Array<{ data: PipelineNodeData; position: { x: number; y: number } }>;
+    edges: ClipboardEdge[];
+  }
+  interface ContextMenuState {
+    x: number;
+    y: number;
+    targetIds: string[];
+    flowPos: { x: number; y: number } | null;
+  }
+
+  const clipboardRef = useRef<ClipboardData | null>(null);
+  const pasteCountRef = useRef(0);
+  const [hasClipboard, setHasClipboard] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+
+  const cloneJson = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+  const copyNodesToClipboard = useCallback(
+    (ids: string[]) => {
+      const targets = nodes.filter((n) => ids.includes(n.id));
+      if (targets.length === 0) return;
+      const indexById = new Map(targets.map((n, i) => [n.id, i]));
+      clipboardRef.current = {
+        nodes: targets.map((n) => {
+          const data = cloneJson(n.data) as Record<string, unknown>;
+          delete data._shapeLabel;
+          delete data._shapeError;
+          return {
+            data: data as PipelineNodeData,
+            position: { ...n.position },
+          };
+        }),
+        edges: edges
+          .filter((e) => indexById.has(e.source) && indexById.has(e.target))
+          .map((e) => ({
+            sourceIndex: indexById.get(e.source)!,
+            targetIndex: indexById.get(e.target)!,
+            sourceHandle: e.sourceHandle,
+            targetHandle: e.targetHandle,
+          })),
+      };
+      setHasClipboard(true);
+    },
+    [nodes, edges],
+  );
+
+  const deleteNodesById = useCallback(
+    (ids: string[]) => {
+      ids.forEach((id) => onDeleteNode(id));
+      setSelectedNodeIds((prev) => prev.filter((id) => !ids.includes(id)));
+    },
+    [onDeleteNode],
+  );
+
+  const selectOnlyNodes = useCallback(
+    (ids: string[]) => {
+      const previouslySelected = [...selectedNodeIds];
+      setSelectedNodeIds(ids);
+      queueMicrotask(() => {
+        ids.forEach((id) => flowInstance?.updateNode(id, { selected: true }));
+        previouslySelected.forEach((id) => {
+          if (!ids.includes(id)) flowInstance?.updateNode(id, { selected: false });
+        });
+      });
+    },
+    [flowInstance, selectedNodeIds],
+  );
+
+  const pasteClipboard = useCallback(
+    (atFlowPos?: { x: number; y: number } | null) => {
+      const clip = clipboardRef.current;
+      if (!clip) return;
+      let items: ClipboardData['nodes'];
+      if (atFlowPos) {
+        const minX = Math.min(...clip.nodes.map((n) => n.position.x));
+        const minY = Math.min(...clip.nodes.map((n) => n.position.y));
+        items = clip.nodes.map((n) => ({
+          data: cloneJson(n.data),
+          position: { x: n.position.x - minX + atFlowPos.x, y: n.position.y - minY + atFlowPos.y },
+        }));
+      } else {
+        pasteCountRef.current += 1;
+        const offset = 48 * pasteCountRef.current;
+        items = clip.nodes.map((n) => ({
+          data: cloneJson(n.data),
+          position: { x: n.position.x + offset, y: n.position.y + offset },
+        }));
+      }
+      const previouslySelected = [...selectedNodeIds];
+      onPasteNodes(items, cloneJson(clip.edges), (createdIds) => {
+        setSelectedNodeIds(createdIds);
+        queueMicrotask(() => {
+          createdIds.forEach((id) => flowInstance?.updateNode(id, { selected: true }));
+          previouslySelected.forEach((id) => {
+            if (!createdIds.includes(id)) flowInstance?.updateNode(id, { selected: false });
+          });
+        });
+      });
+    },
+    [onPasteNodes, flowInstance, selectedNodeIds],
+  );
+
+  const handleNodeContextMenu = (e: ReactMouseEvent, node: Node<PipelineNodeData>) => {
+    e.preventDefault();
+    const targetIds = selectedNodeIds.includes(node.id) ? [...selectedNodeIds] : [node.id];
+    if (!selectedNodeIds.includes(node.id)) {
+      selectOnlyNodes([node.id]);
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY, targetIds, flowPos: null });
+  };
+
+  const handlePaneContextMenu = (e: ReactMouseEvent | MouseEvent) => {
+    e.preventDefault();
+    let flowPos: { x: number; y: number } | null;
+    try {
+      flowPos = flowInstance?.screenToFlowPosition({ x: e.clientX, y: e.clientY }) ?? null;
+    } catch {
+      flowPos = null;
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY, targetIds: [], flowPos });
+  };
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+
   useEffect(() => {
-    if (!flowInstance || nodes.length === 0) return;
-    const frame = requestAnimationFrame(() =>
-      flowInstance.fitView({ padding: 0.2, duration: 200 }),
-    );
-    const timer = window.setTimeout(() => flowInstance.fitView({ padding: 0.2, duration: 0 }), 260);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
+    if (!contextMenu) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenu(null);
     };
-  }, [activeTabPath, flowInstance, nodes.length]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [contextMenu]);
+
+  // Keyboard shortcuts: Delete removes the selection; Ctrl/Cmd+C/X/V/D
+  // copy, cut, paste (at the viewport center) and duplicate it. Inputs
+  // and text areas keep their native behavior.
+  useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target)) return;
+      if (e.key === 'Delete' && selectedNodeIds.length > 0) {
+        e.preventDefault();
+        selectedNodeIds.forEach((id) => onDeleteNode(id));
+        setSelectedNodeIds([]);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'v') {
+          if (clipboardRef.current) {
+            e.preventDefault();
+            pasteClipboard(getViewportCenter() ?? null);
+          }
+        } else if (key === 'c' && selectedNodeIds.length > 0) {
+          e.preventDefault();
+          copyNodesToClipboard(selectedNodeIds);
+        } else if (key === 'x' && selectedNodeIds.length > 0) {
+          e.preventDefault();
+          copyNodesToClipboard(selectedNodeIds);
+          deleteNodesById(selectedNodeIds);
+        } else if (key === 'd' && selectedNodeIds.length > 0) {
+          e.preventDefault();
+          copyNodesToClipboard(selectedNodeIds);
+          pasteClipboard(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    selectedNodeIds,
+    onDeleteNode,
+    copyNodesToClipboard,
+    deleteNodesById,
+    pasteClipboard,
+    getViewportCenter,
+  ]);
 
   const selectedNode = useMemo(
-    () => nodes.find((n) => n.id === selectedNodeId) ?? null,
-    [nodes, selectedNodeId],
+    () => nodes.find((n) => n.id === selectedNodeIds[0]) ?? null,
+    [nodes, selectedNodeIds],
   );
 
   const trainerNode = useMemo(() => nodes.find((n) => n.data.kind === 'trainer') ?? null, [nodes]);
@@ -314,10 +542,6 @@ export function FlowEditor({
               {pythonStatus.hasTorch ? 'PyTorch ativo' : 'Modo simulação'}
             </span>
           )}
-          <button className="btn" onClick={onSave}>
-            <Save size={13} />
-            Salvar
-          </button>
           <button className="btn" onClick={onExportPy}>
             <Code2 size={13} />
             Exportar .py
@@ -349,7 +573,7 @@ export function FlowEditor({
             aria-selected={t.relativePath === activeTabPath}
             className={`tab-item ${t.relativePath === activeTabPath ? 'active' : ''}`}
             onClick={() => {
-              setSelectedNodeId(null);
+              setSelectedNodeIds([]);
               onSelectTab(t.relativePath);
             }}
           >
@@ -430,7 +654,9 @@ export function FlowEditor({
                       <button
                         key={item.kind}
                         className="library-item"
-                        onClick={() => onAddNode(item.kind)}
+                        onClick={() => {
+                          onAddNode(item.kind, undefined, selectedNodeIds, getViewportCenter(), setSelectedNodeIds, flowInstance);
+                        }}
                         title={`Adicionar ${item.label}`}
                       >
                         <NodeIcon kind={item.kind} size={14} />
@@ -456,7 +682,9 @@ export function FlowEditor({
                     <button
                       key={model.relativePath}
                       className="library-item"
-                      onClick={() => onAddNode('model_ref', model)}
+                      onClick={() => {
+                          onAddNode('model_ref', model, selectedNodeIds, getViewportCenter(), setSelectedNodeIds, flowInstance);
+                        }}
                       disabled={activeTab?.doc.kind === 'model'}
                       title={
                         activeTab?.doc.kind === 'model'
@@ -509,7 +737,7 @@ export function FlowEditor({
             </div>
           </div>
 
-          <div className="canvas-flow">
+          <div className="canvas-flow" ref={canvasWrapRef}>
             <ReactFlow<Node<PipelineNodeData>, Edge>
               nodes={nodes}
               edges={edges}
@@ -517,25 +745,41 @@ export function FlowEditor({
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
-              onNodeClick={(_e, node) => setSelectedNodeId(node.id)}
+              isValidConnection={(connection) => canConnect(connection, nodes, edges)}
+              onSelectionChange={onSelectionChange}
+              onNodeClick={(e, node) => {
+                // If clicking on a node that's already selected and no modifier key, select only this node
+                if (selectedNodeIds.includes(node.id) && !e.ctrlKey && !e.metaKey && selectedNodeIds.length > 1) {
+                  setSelectedNodeIds([node.id]);
+                }
+              }}
               onNodeDoubleClick={(_e, node) => {
                 if (node.data.kind === 'model_ref' && node.data.modelRelativePath) {
                   onOpenModelRef(node.data.modelRelativePath);
                 }
               }}
-              onPaneClick={() => setSelectedNodeId(null)}
+              onPaneClick={() => setSelectedNodeIds([])}
+              onNodeContextMenu={handleNodeContextMenu}
+              onPaneContextMenu={handlePaneContextMenu}
               onInit={setFlowInstance}
               fitView
               fitViewOptions={{ padding: 0.2 }}
               minZoom={0.2}
               colorMode="light"
+              selectionMode={SelectionMode.Partial}
+              selectionOnDrag={true}
+              panOnDrag={[1]}
+              zoomOnScroll={true}
+              panOnScroll={false}
+              // @ts-expect-error - Type mismatch due to generic constraints, but component works at runtime
+              connectionLineComponent={CustomConnectionLine}
             >
               <Background gap={20} size={1} color="#c3c6d2" />
-              <Controls />
               <MiniMap
                 nodeColor="#1e4d8c"
                 maskColor="rgba(249, 249, 255, 0.7)"
                 style={{ background: '#ffffff', border: '1px solid #c3c6d2' }}
+                pannable={true}
               />
             </ReactFlow>
           </div>
@@ -588,7 +832,7 @@ export function FlowEditor({
               <button
                 className="btn"
                 style={{ width: '100%', justifyContent: 'space-between', marginTop: 10 }}
-                onClick={() => setSelectedNodeId(trainerNode!.id)}
+                onClick={() => setSelectedNodeIds([trainerNode!.id])}
                 title="Selecionar o nó Trainer no canvas"
               >
                 <span>Trainer</span>
@@ -608,7 +852,9 @@ export function FlowEditor({
               onChange={onUpdateNodeData}
               onDelete={(id) => {
                 onDeleteNode(id);
-                if (selectedNodeId === id) setSelectedNodeId(null);
+                if (selectedNodeIds.includes(id)) {
+                  setSelectedNodeIds((prev) => prev.filter((nid) => nid !== id));
+                }
               }}
             />
 
@@ -697,6 +943,127 @@ export function FlowEditor({
           )}
         </aside>
       </div>
+
+      {contextMenu && (
+        <>
+          <div
+            className="canvas-context-overlay"
+            onClick={closeContextMenu}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              closeContextMenu();
+            }}
+          />
+          <div
+            className="canvas-context-menu"
+            role="menu"
+            style={{
+              left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 196)),
+              top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 260)),
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            {contextMenu.targetIds.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="canvas-context-item"
+                  onClick={() => {
+                    copyNodesToClipboard(contextMenu.targetIds);
+                    closeContextMenu();
+                  }}
+                >
+                  <span>Copiar</span>
+                  <kbd>Ctrl+C</kbd>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="canvas-context-item"
+                  onClick={() => {
+                    copyNodesToClipboard(contextMenu.targetIds);
+                    deleteNodesById(contextMenu.targetIds);
+                    closeContextMenu();
+                  }}
+                >
+                  <span>Recortar</span>
+                  <kbd>Ctrl+X</kbd>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="canvas-context-item"
+                  onClick={() => {
+                    copyNodesToClipboard(contextMenu.targetIds);
+                    pasteClipboard(null);
+                    closeContextMenu();
+                  }}
+                >
+                  <span>Duplicar</span>
+                  <kbd>Ctrl+D</kbd>
+                </button>
+                {contextMenu.targetIds.length === 1 &&
+                  (() => {
+                    const node = nodes.find((n) => n.id === contextMenu.targetIds[0]);
+                    return node?.data.kind === 'model_ref' && node.data.modelRelativePath ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="canvas-context-item"
+                        onClick={() => {
+                          onOpenModelRef(node.data.modelRelativePath as string);
+                          closeContextMenu();
+                        }}
+                      >
+                        <span>Abrir arquitetura</span>
+                      </button>
+                    ) : null;
+                  })()}
+                <div className="canvas-context-separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="canvas-context-item danger"
+                  onClick={() => {
+                    deleteNodesById(contextMenu.targetIds);
+                    closeContextMenu();
+                  }}
+                >
+                  <span>Excluir</span>
+                  <kbd>Del</kbd>
+                </button>
+                <div className="canvas-context-separator" />
+              </>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className="canvas-context-item"
+              disabled={!hasClipboard}
+              onClick={() => {
+                pasteClipboard(contextMenu.flowPos);
+                closeContextMenu();
+              }}
+            >
+              <span>Colar</span>
+              <kbd>Ctrl+V</kbd>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="canvas-context-item"
+              disabled={nodes.length === 0}
+              onClick={() => {
+                selectOnlyNodes(nodes.map((n) => n.id));
+                closeContextMenu();
+              }}
+            >
+              <span>Selecionar tudo</span>
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ const NODE_CATEGORY: Record<NodeKind, 'io' | 'conv' | 'activation' | 'pooling'> 
   dropout: 'activation',
   add: 'activation',
   concat: 'activation',
+  replicate: 'activation',
   output: 'pooling',
   trainer: 'pooling',
 };
@@ -60,6 +61,8 @@ export function nodeSpec(data: PipelineNodeData): string {
       return `${data.units} out`;
     case 'model_ref':
       return data.modelName || 'ref';
+    case 'replicate':
+      return `${data.outputs}× out`;
     case 'trainer':
       return `${data.epochs} ep · bs ${data.batchSize}`;
   }
