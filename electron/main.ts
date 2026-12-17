@@ -23,6 +23,20 @@ import {
   saveRunRecord,
 } from './projectStore';
 
+// This app only loads local resources (Vite dev server or packaged files),
+// so the HTTP disk cache is unnecessary. Disabling it avoids Chromium
+// disk-cache corruption errors (e.g. "Critical error found -8" in
+// net\disk_cache\blockfile\backend_impl.cc) caused by a locked or
+// partially-written Cache folder under userData.
+app.commandLine.appendSwitch('disable-http-cache');
+
+// Prevent a second process from sharing the same userData directory
+// (and therefore the same on-disk caches) concurrently.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
 let mainWindow: BrowserWindow | null = null;
 const flowWindows = new Map<string, BrowserWindow>();
 let trainingProcess: ChildProcessWithoutNullStreams | null = null;
@@ -115,12 +129,21 @@ async function createFlowWindow(projectPath: string, flowRelativePath: string, f
   return win;
 }
 
-app.whenReady().then(() => {
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+if (gotSingleInstanceLock) {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
   });
-});
+
+  app.whenReady().then(() => {
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
