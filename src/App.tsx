@@ -6,6 +6,7 @@ import {
   type Connection,
   type Edge,
   type Node,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import { FlowEditor, type EditorTab } from './components/FlowEditor';
 import { collectModelsFromTree } from './components/NodeInspector';
@@ -25,6 +26,7 @@ import type {
 } from './types/pipeline';
 import { generatePyTorchCode } from './utils/pytorchCodegen';
 import { inferFlowShapes } from './utils/shapeInference';
+import { canConnect, findFreeSourceHandle } from './utils/connectionValidation';
 
 function createDefaultNodeData(
   kind: NodeKind,
@@ -99,7 +101,86 @@ function createDefaultNodeData(
         earlyStoppingPatience: 0,
         device: 'auto',
       };
+    case 'replicate':
+      return { kind: 'replicate', label: 'Replicate (2×)', outputs: 2 };
   }
+}
+
+// Canonical, persistable representations of the canvas. Strips the
+// shape-inference annotations injected into decorated nodes and preserves
+// edge handles (needed by replicate nodes with multiple outputs).
+function serializeFlowNodes(nodes: Node<PipelineNodeData>[]) {
+  return nodes.map((n) => {
+    const data = { ...n.data } as Record<string, unknown>;
+    delete data._shapeLabel;
+    delete data._shapeError;
+    return {
+      id: n.id,
+      type: 'pipeline' as const,
+      position: n.position,
+      data: data as PipelineNodeData,
+    };
+  });
+}
+
+function serializeFlowEdges(edges: Edge[]) {
+  return edges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}),
+    ...(e.targetHandle ? { targetHandle: e.targetHandle } : {}),
+    animated: e.animated,
+  }));
+}
+
+function canvasSnapshot(
+  nodes: Node<PipelineNodeData>[],
+  edges: Edge[],
+): string {
+  return JSON.stringify({
+    nodes: serializeFlowNodes(nodes),
+    edges: serializeFlowEdges(edges),
+  });
+}
+
+const AUTOSAVE_DELAY_MS = 600;
+
+// Vertical gap between the bottom edge of the previously selected node
+// and the top edge of a newly added node. Anchoring to the bottom edge
+// (instead of a fixed offset from the top) keeps the link length
+// constant regardless of the previous node's height.
+const NEW_NODE_GAP_Y = 24;
+
+// Fixed width of .pipeline-node in index.css. ReactFlow positions nodes
+// by their top-left corner, so centering a new node in the viewport
+// means subtracting half of this width (and half of its height).
+const NODE_WIDTH = 256;
+
+// Height of a rendered pipeline node: measured by ReactFlow when
+// available, otherwise estimated from the number of summary lines
+// (header ~30px + body padding 16px + ~15.4px per row).
+function getNodeHeight(node: Node<PipelineNodeData>): number {
+  const measuredHeight = node.measured?.height;
+  if (measuredHeight) return measuredHeight;
+  const lineCounts: Record<NodeKind, number> = {
+    input: 1,
+    dataset: 3,
+    preprocess: 2,
+    dense: 1,
+    conv2d: 2,
+    batchnorm: 1,
+    dropout: 1,
+    flatten: 1,
+    add: 1,
+    concat: 1,
+    output: 1,
+    model_ref: 2,
+    trainer: 3,
+    replicate: 1,
+  };
+  const lines = lineCounts[node.data.kind] ?? 1;
+  return 30 + 16 + lines * 15.4 + Math.max(0, lines - 1) * 2;
 }
 
 type ViewMode = 'home' | 'editor' | 'flow-window';
@@ -150,6 +231,9 @@ function FlowWindowView({
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<PipelineNodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [_selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const lastSavedRef = useRef<{ path: string; json: string } | null>(null);
+  const autosaveTimerRef = useRef<number | null>(null);
 
   const [isTraining, setIsTraining] = useState(false);
   const [epochs, setEpochs] = useState<TrainingEpochEvent[]>([]);
@@ -174,22 +258,26 @@ function FlowWindowView({
       .then((doc) => {
         if (cancelled) return;
         setFlowDoc(doc);
-        setNodes(
-          doc.nodes.map((n) => ({
-            id: n.id,
-            type: 'pipeline',
-            position: n.position,
-            data: n.data,
-          })),
-        );
-        setEdges(
-          doc.edges.map((e) => ({
-            id: e.id,
-            source: e.source,
-            target: e.target,
-            animated: e.animated ?? true,
-          })),
-        );
+        const loadedNodes: Node<PipelineNodeData>[] = doc.nodes.map((n) => ({
+          id: n.id,
+          type: 'pipeline',
+          position: n.position,
+          data: n.data,
+        }));
+        const loadedEdges: Edge[] = doc.edges.map((e) => ({
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          sourceHandle: e.sourceHandle ?? undefined,
+          targetHandle: e.targetHandle ?? undefined,
+          animated: e.animated ?? true,
+        }));
+        setNodes(loadedNodes);
+        setEdges(loadedEdges);
+        lastSavedRef.current = {
+          path: flowRelativePath,
+          json: canvasSnapshot(loadedNodes, loadedEdges),
+        };
       })
       .catch((err) => {
         if (cancelled) return;
@@ -223,19 +311,105 @@ function FlowWindowView({
   );
 
   const onConnect = useCallback(
-    (connection: Connection) => setEdges((eds) => addEdge({ ...connection, animated: true }, eds)),
-    [setEdges],
+    (connection: Connection) => {
+      // Each input/output handle carries a single link.
+      if (!canConnect(connection, nodes, edges)) return;
+      setEdges((eds) => addEdge({ ...connection, animated: true }, eds));
+    },
+    [setEdges, nodes, edges],
   );
 
-  const addNode = (kind: NodeKind, presetModel?: { name: string; relativePath: string }) => {
+  const addNode = (
+    kind: NodeKind,
+    presetModel?: { name: string; relativePath: string },
+    selectedNodeIds?: string[],
+    viewportCenter?: { x: number; y: number },
+    onSetSelection?: (ids: string[]) => void,
+    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null
+  ) => {
     const id = `n-${kind}-${Date.now()}`;
+    const newNodeData = createDefaultNodeData(kind, presetModel);
+    
+    // Calculate position based on selection and viewport
+    let position = { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 };
+    let anchorNode: Node<PipelineNodeData> | null = null;
+    
+    if (selectedNodeIds && selectedNodeIds.length > 0) {
+      // Find the "last" selected node (the one with no outgoing edges to other selected nodes)
+      // or the one furthest down/right in the chain
+      const selectedNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
+      let targetNode = selectedNodes[0];
+      
+      // Try to find the last node in a chain (no outgoing edges to other selected nodes)
+      for (const node of selectedNodes) {
+        const hasOutgoingToSelected = edges.some(
+          (e) => e.source === node.id && selectedNodeIds.includes(e.target)
+        );
+        if (!hasOutgoingToSelected) {
+          targetNode = node;
+          break;
+        }
+      }
+      
+      anchorNode = targetNode;
+      
+      // Position below the target node, anchored to its bottom edge so
+      // the link length is the same for every node height
+      position = {
+        x: targetNode.position.x + (Math.random() - 0.5) * 40, // slight horizontal randomness
+        y: targetNode.position.y + getNodeHeight(targetNode) + NEW_NODE_GAP_Y,
+      };
+    } else if (viewportCenter) {
+      // Center the new node by its middle (not its top-left corner, which
+      // is what ReactFlow positions) in the visible viewport, with some
+      // randomness
+      const newNodeHeight = getNodeHeight({
+        id,
+        type: 'pipeline',
+        position: { x: 0, y: 0 },
+        data: newNodeData,
+      });
+      position = {
+        x: viewportCenter.x - NODE_WIDTH / 2 + (Math.random() - 0.5) * 100,
+        y: viewportCenter.y - newNodeHeight / 2 + (Math.random() - 0.5) * 100,
+      };
+    }
+    
     const newNode: Node<PipelineNodeData> = {
       id,
       type: 'pipeline',
-      position: { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 },
-      data: createDefaultNodeData(kind, presetModel),
+      position,
+      data: newNodeData,
     };
     setNodes((nds) => [...nds, newNode]);
+    // Auto-connect from the anchor (last selected) node, but only onto a
+    // still-free output handle: each handle carries a single link, so a
+    // node whose output(s) are already connected stays unconnected.
+    if (anchorNode && selectedNodeIds && selectedNodeIds.length > 0) {
+      const freeHandle = findFreeSourceHandle(anchorNode, edges);
+      if (freeHandle) {
+        const edge = {
+          id: `e-${anchorNode.id}-${id}`,
+          source: anchorNode.id,
+          target: id,
+          animated: true,
+        } as any;
+        if (freeHandle.handle) edge.sourceHandle = freeHandle.handle;
+        setEdges((eds) => addEdge(edge, eds));
+      }
+      // Change selection to the new node - update both local state and ReactFlow
+      onSetSelection?.([id]);
+      // Wait for node to be rendered in ReactFlow before updating selection
+      queueMicrotask(() => {
+        flowInstance?.updateNode(id, { selected: true });
+        // Deselect the previously selected node(s)
+        selectedNodeIds.forEach((sid) => {
+          if (sid !== id) {
+            flowInstance?.updateNode(sid, { selected: false });
+          }
+        });
+      });
+    }
   };
 
   const updateNodeData = (id: string, patch: Partial<PipelineNodeData>) => {
@@ -249,6 +423,40 @@ function FlowWindowView({
   const deleteNode = (id: string) => {
     setNodes((nds) => nds.filter((n) => n.id !== id));
     setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
+  };
+
+  const addPastedNodes = (
+    items: Array<{ data: PipelineNodeData; position: { x: number; y: number } }>,
+    pastedEdges: Array<{
+      sourceIndex: number;
+      targetIndex: number;
+      sourceHandle?: string | null;
+      targetHandle?: string | null;
+    }>,
+    onCreated?: (ids: string[]) => void,
+  ) => {
+    if (items.length === 0) return;
+    const base = Date.now();
+    const createdIds = items.map((item, i) => `n-${item.data.kind}-${base}-${i}`);
+    const newNodes: Node<PipelineNodeData>[] = items.map((item, i) => ({
+      id: createdIds[i],
+      type: 'pipeline',
+      position: { ...item.position },
+      data: JSON.parse(JSON.stringify(item.data)) as PipelineNodeData,
+    }));
+    setNodes((nds) => [...nds, ...newNodes]);
+    const newEdges: Edge[] = pastedEdges.map((e, i) => ({
+      id: `e-${createdIds[e.sourceIndex]}-${createdIds[e.targetIndex]}-${base}-${i}`,
+      source: createdIds[e.sourceIndex],
+      target: createdIds[e.targetIndex],
+      sourceHandle: e.sourceHandle ?? undefined,
+      targetHandle: e.targetHandle ?? undefined,
+      animated: true,
+    }));
+    if (newEdges.length > 0) {
+      setEdges((eds) => [...eds, ...newEdges]);
+    }
+    onCreated?.(createdIds);
   };
 
   const resolveModelsForFlow = useCallback(async (): Promise<Record<string, FlowDocument>> => {
@@ -320,28 +528,69 @@ function FlowWindowView({
     const resolved = await resolveModelsForFlow();
     const currentDoc: FlowDocument = {
       ...flowDoc,
-      nodes: nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
-      edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+      nodes: serializeFlowNodes(nodes),
+      edges: serializeFlowEdges(edges),
     };
     const code = generatePyTorchCode(currentDoc, resolved);
     await window.electronAPI?.savePythonFile(`${flowDoc.name}.py`, code);
   };
 
-  const handleSave = async () => {
+  const persistFlow = async () => {
     if (!flowDoc || !window.electronAPI) return;
+    const serNodes = serializeFlowNodes(nodes);
+    const serEdges = serializeFlowEdges(edges);
+    const json = JSON.stringify({ nodes: serNodes, edges: serEdges });
+    if (lastSavedRef.current?.path === flowRelativePath && lastSavedRef.current.json === json) {
+      return;
+    }
     const updatedDoc: FlowDocument = {
       ...flowDoc,
       updatedAt: new Date().toISOString(),
-      nodes: nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
-      edges: edges.map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        animated: e.animated,
-      })),
+      nodes: serNodes,
+      edges: serEdges,
     };
-    await window.electronAPI.saveFlow(projectPath, flowRelativePath, updatedDoc);
+    try {
+      await window.electronAPI.saveFlow(projectPath, flowRelativePath, updatedDoc);
+    } catch (err) {
+      console.error('Autosave failed:', err);
+      return;
+    }
+    lastSavedRef.current = { path: flowRelativePath, json };
+    setFlowDoc(updatedDoc);
   };
+
+  const persistFlowRef = useRef(persistFlow);
+  useEffect(() => {
+    persistFlowRef.current = persistFlow;
+  });
+
+  const flushAutosave = useCallback(async () => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    await persistFlowRef.current();
+  }, []);
+
+  // Autosave: any canvas modification (nodes, edges, parameters) is
+  // persisted automatically after a short debounce.
+  useEffect(() => {
+    if (!flowDoc || !window.electronAPI) return;
+    const json = canvasSnapshot(nodes, edges);
+    if (lastSavedRef.current?.path === flowRelativePath && lastSavedRef.current.json === json) {
+      return;
+    }
+    autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
+      void persistFlowRef.current();
+    }, AUTOSAVE_DELAY_MS);
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [nodes, edges, flowDoc, flowRelativePath]);
 
   if (!flowDoc) {
     return (
@@ -407,19 +656,23 @@ function FlowWindowView({
       epochs={epochs}
       logs={logs}
       exportedModelPath={exportedModelPath}
-      onBackToHome={onClose}
+      onBackToHome={async () => {
+        await flushAutosave();
+        onClose();
+      }}
       onSelectTab={() => {}}
       onCloseTab={onClose}
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
       onConnect={onConnect}
       onAddNode={addNode}
+      onPasteNodes={addPastedNodes}
       onUpdateNodeData={updateNodeData}
       onDeleteNode={deleteNode}
+      onSetSelection={(ids) => setSelectedNodeIds(ids)}
       onOpenModelRef={(rel) =>
         window.electronAPI?.openFlowWindow(projectPath, rel, 'Modelo Referenciado')
       }
-      onSave={handleSave}
       onExportPy={handleExportPy}
       onOpenRunsModal={() => {}}
       onStartTraining={handleStartTraining}
@@ -443,6 +696,9 @@ export default function App() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<PipelineNodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [_selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const lastSavedRef = useRef<{ path: string; json: string } | null>(null);
+  const autosaveTimerRef = useRef<number | null>(null);
 
   const [pythonStatus, setPythonStatus] = useState<PythonStatus | null>(null);
   const [isTraining, setIsTraining] = useState(false);
@@ -530,26 +786,31 @@ export default function App() {
   const syncCanvasFromTab = useCallback(
     (tab: EditorTab | null) => {
       if (!tab) {
+        lastSavedRef.current = null;
         setNodes([]);
         setEdges([]);
         return;
       }
-      setNodes(
-        tab.doc.nodes.map((n) => ({
-          id: n.id,
-          type: 'pipeline',
-          position: n.position,
-          data: n.data,
-        })),
-      );
-      setEdges(
-        tab.doc.edges.map((e) => ({
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          animated: e.animated ?? true,
-        })),
-      );
+      const loadedNodes: Node<PipelineNodeData>[] = tab.doc.nodes.map((n) => ({
+        id: n.id,
+        type: 'pipeline',
+        position: n.position,
+        data: n.data,
+      }));
+      const loadedEdges: Edge[] = tab.doc.edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        sourceHandle: e.sourceHandle ?? undefined,
+        targetHandle: e.targetHandle ?? undefined,
+        animated: e.animated ?? true,
+      }));
+      lastSavedRef.current = {
+        path: tab.relativePath,
+        json: canvasSnapshot(loadedNodes, loadedEdges),
+      };
+      setNodes(loadedNodes);
+      setEdges(loadedEdges);
     },
     [setEdges, setNodes],
   );
@@ -638,29 +899,65 @@ export default function App() {
 
   const saveActiveTab = useCallback(async () => {
     if (!activeTab || !project) return;
+    const serNodes = serializeFlowNodes(nodes);
+    const serEdges = serializeFlowEdges(edges);
+    const json = JSON.stringify({ nodes: serNodes, edges: serEdges });
+    if (lastSavedRef.current?.path === activeTab.relativePath && lastSavedRef.current.json === json) {
+      return;
+    }
     const updatedDoc: FlowDocument = {
       ...activeTab.doc,
       updatedAt: new Date().toISOString(),
-      nodes: nodes.map((n) => ({
-        id: n.id,
-        type: 'pipeline',
-        position: n.position,
-        data: n.data,
-      })),
-      edges: edges.map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        animated: e.animated,
-      })),
+      nodes: serNodes,
+      edges: serEdges,
     };
     if (window.electronAPI) {
-      await window.electronAPI.saveFlow(project.path, activeTab.relativePath, updatedDoc);
+      try {
+        await window.electronAPI.saveFlow(project.path, activeTab.relativePath, updatedDoc);
+      } catch (err) {
+        console.error('Autosave failed:', err);
+        return;
+      }
     }
+    lastSavedRef.current = { path: activeTab.relativePath, json };
     setTabs((prev) =>
       prev.map((t) => (t.relativePath === activeTab.relativePath ? { ...t, doc: updatedDoc } : t)),
     );
   }, [activeTab, edges, nodes, project]);
+
+  const saveActiveTabRef = useRef(saveActiveTab);
+  useEffect(() => {
+    saveActiveTabRef.current = saveActiveTab;
+  });
+
+  const flushAutosave = useCallback(async () => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    await saveActiveTabRef.current();
+  }, []);
+
+  // Autosave: any modification to the active job/model flow (nodes, edges,
+  // node parameters such as dataset settings) is persisted automatically
+  // after a short debounce. onBackToHome / training start also flush it.
+  useEffect(() => {
+    if (!activeTab || !project || !window.electronAPI) return;
+    const json = canvasSnapshot(nodes, edges);
+    if (lastSavedRef.current?.path === activeTab.relativePath && lastSavedRef.current.json === json) {
+      return;
+    }
+    autosaveTimerRef.current = window.setTimeout(() => {
+      autosaveTimerRef.current = null;
+      void saveActiveTabRef.current();
+    }, AUTOSAVE_DELAY_MS);
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [nodes, edges, activeTab, project]);
 
   const handleCreateFlow = async (parentRel: string, name: string, kind: FlowKind) => {
     if (!project || !window.electronAPI) return;
@@ -674,7 +971,10 @@ export default function App() {
     setTree(newTree);
   };
 
-  const closeTab = (relPath: string) => {
+  const closeTab = async (relPath: string) => {
+    if (relPath === activeTabPath) {
+      await flushAutosave();
+    }
     const remaining = tabs.filter((t) => t.relativePath !== relPath);
     setTabs(remaining);
     if (remaining.length === 0) {
@@ -710,19 +1010,105 @@ export default function App() {
   );
 
   const onConnect = useCallback(
-    (connection: Connection) => setEdges((eds) => addEdge({ ...connection, animated: true }, eds)),
-    [setEdges],
+    (connection: Connection) => {
+      // Each input/output handle carries a single link.
+      if (!canConnect(connection, nodes, edges)) return;
+      setEdges((eds) => addEdge({ ...connection, animated: true }, eds));
+    },
+    [setEdges, nodes, edges],
   );
 
-  const addNode = (kind: NodeKind, presetModel?: { name: string; relativePath: string }) => {
+  const addNode = (
+    kind: NodeKind,
+    presetModel?: { name: string; relativePath: string },
+    selectedNodeIds?: string[],
+    viewportCenter?: { x: number; y: number },
+    onSetSelection?: (ids: string[]) => void,
+    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null
+  ) => {
     const id = `n-${kind}-${Date.now()}`;
+    const newNodeData = createDefaultNodeData(kind, presetModel);
+    
+    // Calculate position based on selection and viewport
+    let position = { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 };
+    let anchorNode: Node<PipelineNodeData> | null = null;
+    
+    if (selectedNodeIds && selectedNodeIds.length > 0) {
+      // Find the "last" selected node (the one with no outgoing edges to other selected nodes)
+      // or the one furthest down/right in the chain
+      const selectedNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
+      let targetNode = selectedNodes[0];
+      
+      // Try to find the last node in a chain (no outgoing edges to other selected nodes)
+      for (const node of selectedNodes) {
+        const hasOutgoingToSelected = edges.some(
+          (e) => e.source === node.id && selectedNodeIds.includes(e.target)
+        );
+        if (!hasOutgoingToSelected) {
+          targetNode = node;
+          break;
+        }
+      }
+      
+      anchorNode = targetNode;
+      
+      // Position below the target node, anchored to its bottom edge so
+      // the link length is the same for every node height
+      position = {
+        x: targetNode.position.x + (Math.random() - 0.5) * 40, // slight horizontal randomness
+        y: targetNode.position.y + getNodeHeight(targetNode) + NEW_NODE_GAP_Y,
+      };
+    } else if (viewportCenter) {
+      // Center the new node by its middle (not its top-left corner, which
+      // is what ReactFlow positions) in the visible viewport, with some
+      // randomness
+      const newNodeHeight = getNodeHeight({
+        id,
+        type: 'pipeline',
+        position: { x: 0, y: 0 },
+        data: newNodeData,
+      });
+      position = {
+        x: viewportCenter.x - NODE_WIDTH / 2 + (Math.random() - 0.5) * 100,
+        y: viewportCenter.y - newNodeHeight / 2 + (Math.random() - 0.5) * 100,
+      };
+    }
+    
     const newNode: Node<PipelineNodeData> = {
       id,
       type: 'pipeline',
-      position: { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 },
-      data: createDefaultNodeData(kind, presetModel),
+      position,
+      data: newNodeData,
     };
     setNodes((nds) => [...nds, newNode]);
+    // Auto-connect from the anchor (last selected) node, but only onto a
+    // still-free output handle: each handle carries a single link, so a
+    // node whose output(s) are already connected stays unconnected.
+    if (anchorNode && selectedNodeIds && selectedNodeIds.length > 0) {
+      const freeHandle = findFreeSourceHandle(anchorNode, edges);
+      if (freeHandle) {
+        const edge = {
+          id: `e-${anchorNode.id}-${id}`,
+          source: anchorNode.id,
+          target: id,
+          animated: true,
+        } as any;
+        if (freeHandle.handle) edge.sourceHandle = freeHandle.handle;
+        setEdges((eds) => addEdge(edge, eds));
+      }
+      // Change selection to the new node - update both local state and ReactFlow
+      onSetSelection?.([id]);
+      // Wait for node to be rendered in ReactFlow before updating selection
+      queueMicrotask(() => {
+        flowInstance?.updateNode(id, { selected: true });
+        // Deselect the previously selected node(s)
+        selectedNodeIds.forEach((sid) => {
+          if (sid !== id) {
+            flowInstance?.updateNode(sid, { selected: false });
+          }
+        });
+      });
+    }
   };
 
   const updateNodeData = (id: string, patch: Partial<PipelineNodeData>) => {
@@ -736,6 +1122,40 @@ export default function App() {
   const deleteNode = (id: string) => {
     setNodes((nds) => nds.filter((n) => n.id !== id));
     setEdges((eds) => eds.filter((e) => e.source !== id && e.target !== id));
+  };
+
+  const addPastedNodes = (
+    items: Array<{ data: PipelineNodeData; position: { x: number; y: number } }>,
+    pastedEdges: Array<{
+      sourceIndex: number;
+      targetIndex: number;
+      sourceHandle?: string | null;
+      targetHandle?: string | null;
+    }>,
+    onCreated?: (ids: string[]) => void,
+  ) => {
+    if (items.length === 0) return;
+    const base = Date.now();
+    const createdIds = items.map((item, i) => `n-${item.data.kind}-${base}-${i}`);
+    const newNodes: Node<PipelineNodeData>[] = items.map((item, i) => ({
+      id: createdIds[i],
+      type: 'pipeline',
+      position: { ...item.position },
+      data: JSON.parse(JSON.stringify(item.data)) as PipelineNodeData,
+    }));
+    setNodes((nds) => [...nds, ...newNodes]);
+    const newEdges: Edge[] = pastedEdges.map((e, i) => ({
+      id: `e-${createdIds[e.sourceIndex]}-${createdIds[e.targetIndex]}-${base}-${i}`,
+      source: createdIds[e.sourceIndex],
+      target: createdIds[e.targetIndex],
+      sourceHandle: e.sourceHandle ?? undefined,
+      targetHandle: e.targetHandle ?? undefined,
+      animated: true,
+    }));
+    if (newEdges.length > 0) {
+      setEdges((eds) => [...eds, ...newEdges]);
+    }
+    onCreated?.(createdIds);
   };
 
   const resolveModelsForFlow = useCallback(async (): Promise<Record<string, FlowDocument>> => {
@@ -810,8 +1230,8 @@ export default function App() {
     const resolved = await resolveModelsForFlow();
     const currentDoc: FlowDocument = {
       ...activeTab.doc,
-      nodes: nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
-      edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+      nodes: serializeFlowNodes(nodes),
+      edges: serializeFlowEdges(edges),
     };
     const code = generatePyTorchCode(currentDoc, resolved);
     await window.electronAPI?.savePythonFile(`${activeTab.doc.name}.py`, code);
@@ -821,8 +1241,8 @@ export default function App() {
     if (!activeTab) return '';
     const currentDoc: FlowDocument = {
       ...activeTab.doc,
-      nodes: nodes.map((n) => ({ id: n.id, type: 'pipeline', position: n.position, data: n.data })),
-      edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+      nodes: serializeFlowNodes(nodes),
+      edges: serializeFlowEdges(edges),
     };
     return generatePyTorchCode(currentDoc, {});
   }, [activeTab, edges, nodes]);
@@ -872,7 +1292,8 @@ export default function App() {
             await saveActiveTab();
             setViewMode('home');
           }}
-          onSelectTab={(rel) => {
+          onSelectTab={async (rel) => {
+            await flushAutosave();
             const tab = tabs.find((t) => t.relativePath === rel) ?? null;
             setActiveTabPath(rel);
             syncCanvasFromTab(tab);
@@ -882,13 +1303,14 @@ export default function App() {
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onAddNode={addNode}
+          onPasteNodes={addPastedNodes}
           onUpdateNodeData={updateNodeData}
           onDeleteNode={deleteNode}
+          onSetSelection={(ids) => setSelectedNodeIds(ids)}
           onOpenModelRef={(rel) => {
             const model = availableModels.find((m) => m.relativePath === rel);
             openFlowInNewWindow(rel, model?.name ?? 'Modelo Referenciado');
           }}
-          onSave={saveActiveTab}
           onExportPy={handleExportPy}
           onOpenRunsModal={() => setShowRunsModal(true)}
           onStartTraining={handleStartTraining}
