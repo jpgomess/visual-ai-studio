@@ -1,7 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { resolveBackendScript } from './backendPath';
+import { broadcastToWindows } from './windowBroadcast';
 import type {
   FlowDocument,
   FlowKind,
@@ -115,15 +118,19 @@ async function createFlowWindow(projectPath: string, flowRelativePath: string, f
     flowWindows.delete(key);
   });
 
+  const hash = `/flow/${encodeURIComponent(projectPath)}|${encodeURIComponent(flowRelativePath)}`;
   const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
-  const baseUrl = process.env.VITE_DEV_SERVER_URL
-    ? process.env.VITE_DEV_SERVER_URL
-    : `file://${path.join(__dirname, '../../dist/index.html').replace(/\\/g, '/')}`;
-  const url = new URL(devUrl);
-  url.hash = `/flow/${encodeURIComponent(projectPath)}|${encodeURIComponent(flowRelativePath)}`;
+  const useDevServer = Boolean(process.env.VITE_DEV_SERVER_URL) || !app.isPackaged;
 
-  await waitForServer(devUrl);
-  win.loadURL(url.toString());
+  if (useDevServer) {
+    const url = new URL(devUrl);
+    url.hash = hash;
+    await waitForServer(devUrl);
+    win.loadURL(url.toString());
+  } else {
+    const baseUrl = `file://${path.join(__dirname, '../../dist/index.html').replace(/\\/g, '/')}`;
+    win.loadURL(`${baseUrl}#${hash}`);
+  }
 
   flowWindows.set(key, win);
   return win;
@@ -150,53 +157,166 @@ app.on('window-all-closed', () => {
 });
 
 function sendTrainingEvent(event: TrainingEvent) {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('training:event', event);
-  }
+  // Training is started from flow windows, not the main window: broadcast to
+  // every live window so the originating window receives epochs/logs/done.
+  broadcastToWindows(BrowserWindow.getAllWindows(), 'training:event', event);
 }
 
-function detectPython(): Promise<PythonStatus> {
-  const candidates = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
-  return new Promise((resolve) => {
-    let idx = 0;
-    const tryNext = () => {
-      if (idx >= candidates.length) {
-        resolve({
-          available: false,
-          pythonCmd: null,
-          hasTorch: false,
-          message:
-            'Python não encontrado. Modo de simulação ativo (instale Python + PyTorch para treinamento real).',
-        });
-        return;
+function backendScript(scriptName: string): string {
+  return resolveBackendScript(scriptName, __dirname, process.resourcesPath);
+}
+
+interface PythonCandidate {
+  cmd: string;
+  prefix: string[];
+}
+
+interface PythonProbe {
+  exe: string;
+  version: string;
+  torch: string | null;
+}
+
+const PYTHON_PROBE_SCRIPT = [
+  'import sys, json',
+  "d = {'exe': sys.executable, 'version': sys.version.split()[0], 'torch': None}",
+  'try:',
+  '    import torch',
+  "    d['torch'] = torch.__version__",
+  'except Exception:',
+  '    pass',
+  'print(json.dumps(d))',
+].join('\n');
+
+function pythonCandidates(): PythonCandidate[] {
+  const candidates: PythonCandidate[] = [];
+  const seen = new Set<string>();
+  const add = (cmd: string, prefix: string[] = []) => {
+    const key = `${cmd}|${prefix.join(' ')}`;
+    if (!cmd || seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ cmd, prefix });
+  };
+
+  const override = process.env.VISUAL_AI_PYTHON;
+  if (override) add(override);
+
+  if (process.platform !== 'win32') {
+    add('python3');
+    add('python');
+    return candidates;
+  }
+
+  add('py', ['-3']);
+  add('python');
+
+  const home = os.homedir();
+  const condaRoots = [
+    path.join(home, 'miniconda3'),
+    path.join(home, 'miniforge3'),
+    path.join(home, 'anaconda3'),
+    path.join(home, '.miniconda3'),
+    path.join(home, 'AppData', 'Local', 'miniconda3'),
+    path.join(home, 'scoop', 'apps', 'miniconda3', 'current'),
+    'C:\\ProgramData\\miniconda3',
+    'C:\\ProgramData\\anaconda3',
+  ];
+  for (const root of condaRoots) {
+    add(path.join(root, 'python.exe'));
+    try {
+      for (const entry of fs.readdirSync(path.join(root, 'envs'), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const envDir = path.join(root, 'envs', entry.name);
+        // Conda envs expose python.exe at the root; venvs under envs/ use Scripts\.
+        add(path.join(envDir, 'python.exe'));
+        add(path.join(envDir, 'Scripts', 'python.exe'));
       }
-      const cmd = candidates[idx++];
-      execFile(cmd, ['-c', 'import torch; print(torch.__version__)'], (err, stdout) => {
-        if (!err && stdout.trim()) {
-          resolve({
-            available: true,
-            pythonCmd: cmd,
-            hasTorch: true,
-            message: `PyTorch ${stdout.trim()} pronto (${cmd})`,
-          });
+    } catch {
+      // Root/envs folder does not exist on this machine; keep scanning others.
+    }
+  }
+  return candidates;
+}
+
+function isStoreStub(exe: string): boolean {
+  const normalized = exe.toLowerCase().replace(/\//g, '\\');
+  return normalized.includes('\\windowsapps\\');
+}
+
+function probePython(candidate: PythonCandidate): Promise<PythonProbe | null> {
+  return new Promise((resolve) => {
+    execFile(
+      candidate.cmd,
+      [...candidate.prefix, '-c', PYTHON_PROBE_SCRIPT],
+      { timeout: 20000 },
+      (err, stdout) => {
+        if (err) {
+          resolve(null);
           return;
         }
-        execFile(cmd, ['--version'], (verErr) => {
-          if (!verErr) {
-            resolve({
-              available: true,
-              pythonCmd: cmd,
-              hasTorch: false,
-              message: `Python encontrado (${cmd}), mas PyTorch não está instalado. Execute: pip install -r backend/requirements.txt`,
-            });
+        const lines = stdout
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean);
+        for (let i = lines.length - 1; i >= 0; i--) {
+          try {
+            resolve(JSON.parse(lines[i]) as PythonProbe);
             return;
+          } catch {
+            // Keep scanning lines for the JSON payload.
           }
-          tryNext();
-        });
-      });
-    };
-    tryNext();
+        }
+        resolve(null);
+      },
+    );
   });
+}
+
+let cachedPythonStatus: PythonStatus | null = null;
+
+async function detectPython(): Promise<PythonStatus> {
+  if (cachedPythonStatus) return cachedPythonStatus;
+
+  const probes: Array<{ candidate: PythonCandidate; probe: PythonProbe }> = [];
+  for (const candidate of pythonCandidates()) {
+    const probe = await probePython(candidate);
+    if (probe && !isStoreStub(probe.exe)) {
+      probes.push({ candidate, probe });
+      // First real Python with PyTorch wins; keep scanning only until found.
+      if (probe.torch) break;
+    }
+  }
+
+  const withTorch = probes.find((p) => p.probe.torch);
+  if (withTorch) {
+    cachedPythonStatus = {
+      available: true,
+      pythonCmd: withTorch.probe.exe,
+      hasTorch: true,
+      message: `PyTorch ${withTorch.probe.torch} pronto (${withTorch.probe.exe})`,
+    };
+    return cachedPythonStatus;
+  }
+
+  const firstReal = probes[0];
+  if (firstReal) {
+    cachedPythonStatus = {
+      available: true,
+      pythonCmd: firstReal.probe.exe,
+      hasTorch: false,
+      message: `Python ${firstReal.probe.version} encontrado (${firstReal.probe.exe}), mas PyTorch não está instalado. Execute: pip install -r backend/requirements.txt`,
+    };
+    return cachedPythonStatus;
+  }
+
+  cachedPythonStatus = {
+    available: false,
+    pythonCmd: null,
+    hasTorch: false,
+    message:
+      'Python real não encontrado (o "python" do PATH pode ser apenas o atalho da Microsoft Store). Instale Python + PyTorch ou defina VISUAL_AI_PYTHON com o caminho do python.exe. Modo de simulação ativo.',
+  };
+  return cachedPythonStatus;
 }
 
 ipcMain.handle('python:check', () => detectPython());
@@ -308,7 +428,7 @@ ipcMain.handle('training:start', async (_event, spec: PipelineSpec) => {
   if (status.available && status.hasTorch && status.pythonCmd) {
     const specPath = path.join(outputDir, 'pipeline.json');
     fs.writeFileSync(specPath, JSON.stringify(specWithDir, null, 2), 'utf-8');
-    const scriptPath = path.join(__dirname, '../backend/train.py');
+    const scriptPath = backendScript('train.py');
 
     sendTrainingEvent({
       type: 'log',
@@ -431,7 +551,7 @@ ipcMain.handle(
       };
     }
 
-    const scriptPath = path.join(__dirname, '../backend/infer.py');
+    const scriptPath = backendScript('infer.py');
     return new Promise((resolve) => {
       execFile(
         status.pythonCmd!,
