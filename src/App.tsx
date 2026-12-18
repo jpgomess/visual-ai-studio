@@ -236,6 +236,8 @@ function FlowWindowView({
   const [epochs, setEpochs] = useState<TrainingEpochEvent[]>([]);
   const [logs, setLogs] = useState<string[]>([]);
   const [exportedModelPath, setExportedModelPath] = useState<string | null>(null);
+  const [showRunsModal, setShowRunsModal] = useState(false);
+  const [runs, setRuns] = useState<RunRecord[]>([]);
 
   const activeRunRef = useRef<{
     runId: string;
@@ -698,42 +700,68 @@ function FlowWindowView({
     return null;
   }
 
+  const currentDocForCode: FlowDocument = {
+    ...flowDoc,
+    nodes: serializeFlowNodes(nodes),
+    edges: serializeFlowEdges(edges),
+  };
+  const generatedCodePreview = generatePyTorchCode(currentDocForCode, {});
+
+  const openRunsModal = async () => {
+    if (window.electronAPI) {
+      const list = await window.electronAPI.listRuns(projectPath, flowRelativePath);
+      setRuns(list);
+    }
+    setShowRunsModal(true);
+  };
+
   return (
-    <FlowEditor
-      projectName={flowDoc.name}
-      tabs={[{ relativePath: flowRelativePath, doc: flowDoc }]}
-      activeTabPath={flowRelativePath}
-      nodes={decoratedNodes}
-      edges={edges}
-      availableModels={[]}
-      pythonStatus={null}
-      isTraining={isTraining}
-      epochs={epochs}
-      logs={logs}
-      exportedModelPath={exportedModelPath}
-      onBackToHome={async () => {
-        await flushAutosave();
-        onClose();
-      }}
-      onSelectTab={() => {}}
-      onCloseTab={onClose}
-      onNodesChange={onNodesChange}
-      onEdgesChange={onEdgesChange}
-      onConnect={onConnect}
-      onAddNode={addNode}
-      onPasteNodes={addPastedNodes}
-      onUpdateNodeData={updateNodeData}
-      onDeleteNode={deleteNode}
-      onSetSelection={(ids) => setSelectedNodeIds(ids)}
-      onOpenModelRef={(rel) =>
-        window.electronAPI?.openFlowWindow(projectPath, rel, 'Modelo Referenciado')
-      }
-      onExportPy={handleExportPy}
-      onOpenRunsModal={() => {}}
-      onStartTraining={handleStartTraining}
-      onStopTraining={handleStopTraining}
-      onExportModel={() => {}}
-    />
+    <>
+      <FlowEditor
+        projectName={flowDoc.name}
+        tabs={[{ relativePath: flowRelativePath, doc: flowDoc }]}
+        activeTabPath={flowRelativePath}
+        nodes={decoratedNodes}
+        edges={edges}
+        availableModels={[]}
+        pythonStatus={null}
+        isTraining={isTraining}
+        epochs={epochs}
+        logs={logs}
+        exportedModelPath={exportedModelPath}
+        onBackToHome={async () => {
+          await flushAutosave();
+          onClose();
+        }}
+        onSelectTab={() => {}}
+        onCloseTab={onClose}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        onAddNode={addNode}
+        onPasteNodes={addPastedNodes}
+        onUpdateNodeData={updateNodeData}
+        onDeleteNode={deleteNode}
+        onSetSelection={(ids) => setSelectedNodeIds(ids)}
+        onOpenModelRef={(rel) =>
+          window.electronAPI?.openFlowWindow(projectPath, rel, 'Modelo Referenciado')
+        }
+        onExportPy={handleExportPy}
+        onOpenRunsModal={() => void openRunsModal()}
+        onStartTraining={handleStartTraining}
+        onStopTraining={handleStopTraining}
+        onExportModel={() => {}}
+      />
+      {showRunsModal && (
+        <RunsModal
+          runs={runs}
+          generatedCode={generatedCodePreview}
+          onClose={() => setShowRunsModal(false)}
+          onExportCode={handleExportPy}
+          onExportCheckpoint={(ckpt) => window.electronAPI?.saveModelFile(ckpt)}
+        />
+      )}
+    </>
   );
 }
 
@@ -829,13 +857,27 @@ export default function App() {
             window.electronAPI?.listRuns(project.path).then(setRuns);
           });
           activeRunRef.current = null;
+        } else if (project && window.electronAPI) {
+          // Run started in a flow window: its own view saved the record.
+          // Refresh this window's list so the home reflects it.
+          window.electronAPI.listRuns(project.path).then(setRuns);
         }
       } else if (event.type === 'error') {
         setIsTraining(false);
         setLogs((prev) => [...prev, `ERRO: ${event.message}`]);
       }
     });
-    return () => unsub?.();
+    // Runs saved from flow windows are not pushed here; refresh on focus.
+    const handleFocus = () => {
+      if (project && window.electronAPI) {
+        window.electronAPI.listRuns(project.path).then(setRuns);
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      unsub?.();
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [project]);
 
   const syncCanvasFromTab = useCallback(
