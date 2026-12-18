@@ -1,47 +1,67 @@
 # Roadmap & Multi-Agent Handoff
 
-## Implemented (Current State)
+## Verified state (2026-12-17 audit)
 
-- **v0.1 — Initial Prototype**: Electron + Vite + React Flow canvas, basic MLP/CNN nodes, simulated & PyTorch training, live SVG charts, `.pt` export.
-- **v0.2 — Research Workspace**:
-  - Disk-based projects & folder tree (`ProjectHub`, `projectStore.ts`).
-  - Dual flow types: **Architecture DAGs** (`*.model.vai.json` with `Add`/`Concat` skip connections) and **Training Pipelines** (`*.train.vai.json` with `Dataset`, `Preprocess`, `Model Ref`, `Trainer`).
-  - Double-click `Model Ref` node to open the referenced architecture in a new tab.
-  - Real-time tensor shape inference & mismatch warnings (`shapeInference.ts`).
-  - Immutable Run history (`runs/<runId>/run.json`, `best.pt`, `last.pt`), side-by-side Run comparison, Inference runner, and standalone PyTorch `.py` export (`pytorchCodegen.ts`).
-- **v0.3 — Work Areas & Studio Shell** (in progress):
-  - `ProjectHome` dashboard and `FlowEditor` split out of the monolithic `App.tsx`.
-  - Work areas: `projetos/<name>/{models,jobs,datasets}` plus `shared/models` (ADR-0002).
-  - Work-area scaffolding in `projectStore.ts`; project home is the default view after opening a project.
-  - Project home rebuilt as master-detail: `Projetos` tree sidebar, Jobs / Modelos / Datasets tabs, selection-scoped run table, and creation modals instead of inline bars.
-  - Disk root renamed `workareas/` → `projetos/`; older projects migrate on open and rewrite `workareas/` paths (ADR-0002 amendment).
+An end-to-end audit on 2026-12-17 superseded the previous "Implemented" claims. What is true today:
+
+- **Builds and checks pass**: `npm run build` and `npm run typecheck` succeed; `npm run lint` reports 0 errors (3 warnings); `npm run test` passes 15 tests — covering only `shapeInference.ts` and connection validation. There are no tests for training, Electron IPC, the Python backend, codegen or project storage.
+- **The shell exists**: Electron + Vite + React Flow canvas, disk projects and work areas (`projetos/<name>/{models,jobs,datasets}`, ADR-0002), dual flow kinds (`.model.vai.json` / `.train.vai.json`), shape badges on canvas, and the `ProjectHome` / `FlowEditor` split from the monolithic `App.tsx`. Nodes connect visually.
+- **End-to-end training does not work.** Importing a dataset, processing it, building a model and training cannot be completed today. The breaks found, each sufficient on its own:
+  1. `sendTrainingEvent` in `electron/main.ts` sends training events only to the main window; flows open in separate windows (`createFlowWindow`) whose `FlowWindowView` registers no training listener at all. A job started in a flow window shows no epochs, logs or completion — real or simulated.
+  2. The backend script path is wrong by one directory level: from `dist-electron/electron/`, `../backend/train.py` resolves to the nonexistent `dist-electron/backend/train.py` (same for `infer.py`).
+  3. `createFlowWindow` computes a packaged `baseUrl` but ignores it, always loading the Vite dev URL (`http://localhost:5173`) — the lint warning "baseUrl unused".
+  4. Python detection on Windows tries only `python`/`py`; on the audit machine `python` is the Microsoft Store stub, `py` does not exist, the Miniconda installation is never considered, and no available Python has PyTorch installed. Real training is therefore never selected; the simulation it falls back to is also invisible in flow windows (break 1).
+- **Datasets are not first-class yet**: a dataset is fields on a `Dataset` node inside a Training Flow (path, source type, split), with no schema, version, fingerprint, preview or statistics. ADR-0003 defines the target model.
+- **UX code for runs/comparison/inference/export exists**, but it consumes training events and checkpoints that the broken path above cannot reliably produce. Treat those features as unverified until Milestone 0 lands.
+
+**Milestone 0 fixes landed 2026-12-17 (not yet committed):** training events now broadcast to all windows (`electron/windowBroadcast.ts`, unit-tested) and `FlowWindowView` listens and saves runs; backend scripts resolve via `electron/backendPath.ts` (verified against the compiled `dist-electron/electron/` output, where `backend/train.py` now resolves to an existing file); packaged flow windows load `dist/index.html`; `detectPython` probes candidates (env override `VISUAL_AI_PYTHON`, `py -3`, PATH, Miniconda roots and their `envs/*/python.exe` + `Scripts/python.exe`), filters the Microsoft Store stub, and caches the result. A dedicated venv (`miniconda3/envs/visual-ai`, Python 3.13 + torch 2.16.0+cpu — **not** in the repo) provides PyTorch on this machine. Backend integration tests pass (`backend/tests/test_train_smoke.py`: synthetic and CSV classification train to `best.pt`/`last.pt`, inference from checkpoint works). **Still unverified:** manual GUI smoke test (train from a flow window, real and simulated), packaged build, and `pytorchCodegen`/`projectStore` tests.
+
+The SynthGraph visual redesign (light tokens, Archivo/Lato/Source Code Pro from [`DESIGN.md`](../DESIGN.md)) remains pending and is no longer Milestone 0; restoring the functional slice comes first.
 
 ## Planned (Next Milestones)
 
-### Milestone 0 — SynthGraph redesign (next)
+### Milestone 0 — Repair the end-to-end training slice
 
-- Adopt the light SynthGraph tokens and the Archivo / Lato / Source Code Pro stack from [`DESIGN.md`](../DESIGN.md).
-- Project home: project sidebar with project cards, Jobs / Modelos / Datasets tabs, summary cards and data tables.
-- Job canvas: component library grouped by node category, 40 px canvas sub-toolbar and a structured node inspector.
-- Keep `src/types/pipeline.ts` and the IPC contract unchanged during the restyle.
+- Route training events to **all** windows and give `FlowWindowView` its own listener (epochs, logs, done/error, run saving).
+- Fix backend script resolution (`train.py`/`infer.py`) from the compiled `dist-electron/electron/` location, in dev and packaged layouts.
+- Make `createFlowWindow` honour the packaged `dist/index.html` URL instead of always using the dev server.
+- Harden `detectPython`: skip the Microsoft Store stub, consider PATH/Miniconda candidates, and report clearly when Python exists without PyTorch.
+- Add the missing tests: `pytorchCodegen.ts`, `projectStore.ts`, a Python `pytest` for `VisualGraphModule`/`train.py` loaders, and an integration test that runs one simulated and one real training end to end.
 
-### Milestone 1: Richer Model & Data Inspection
+### Milestone 1 — Datasets as versioned artifacts (ADR-0003)
 
-- **Dataset Preview**: Inspect CSV columns/head and ImageFolder class distribution inside the Dataset inspector.
+- **Dataset manifest/schema**: sample shape, dtype, axis semantics, target spec, splits, statistics, origin + parameters + seed, stored as `.dataset.vai.json` under the work area's `datasets/`; jobs and runs reference `dataset@version` + fingerprint.
+- **Dataset Preview**: Inspect CSV columns/head, ImageFolder class distribution, and schema/statistics inside the Datasets area and Dataset inspector.
+- Shape inference reads the dataset schema instead of the hand-typed `Input` shape.
 - **Confusion Matrix & Per-Class Metrics**: Compute and render confusion matrix / ROC-AUC in `RunsModal` after evaluation.
+
+### Milestone 2 — Derive datasets
+
+- High-level transformation pipelines (clean, split, normalize, augment) over an existing dataset, materializing a new versioned dataset; large data stays regenerable from manifest + seed (ADR-0003 hybrid materialization).
 - **Nested Composite Blocks**: Allow grouping selected nodes into a reusable sub-block and double-clicking to edit its internal flow in a tab.
 
-### Milestone 2: Advanced Training & Export
+### Milestone 3 — Generator plugins
+
+- **Generator manifest contract**: a plugin declares typed parameters (bounds, defaults) and its output schema; the app renders the form and preview from the manifest.
+- Migrate the current random `synthetic` source onto that contract as the trivial built-in generator.
+- A custom-Python code node stays deferred until this system is proven.
+
+### Milestone 4 — Triangulate with 2D segmentation
+
+- Paired image + mask datasets (imported folders), per-pixel output head, weighted losses, IoU/Dice metrics — proving the generic abstractions before any 3D work.
+
+### Milestone 5 — 3D seismic fault segmentation (parked stress case)
+
+- The notebook in `notebooks/fault-segmentation-2d-seismic/` (misnamed: the model is 3D) returns as the hard case, not the template: seismic generator as an external plugin, paired 128³ volumes, `Conv3D`/pooling/upsampling nodes, balanced loss, ROC evaluation — all ported to PyTorch, no TensorFlow/Keras in the core.
+
+### Milestone 6 — Advanced Training, Export & Packaging
 
 - **ONNX & TorchScript Export**: Export trained models directly to `.onnx` and `.torchscript` from `backend/train.py`.
 - **Hyperparameter Sweeps**: Grid/random search over LR, batch size, and architecture variants, logging each trial as a linked Run.
 - **Custom Loss / Multi-Output Heads**: Support multiple `Output` nodes and weighted losses in `VisualGraphModule`.
-
-### Milestone 3: Developer Experience & Packaging
-
-- **Automated Tests**: Unit tests for `shapeInference.ts`, `pytorchCodegen.ts`, and `projectStore.ts`, plus Python `pytest` for `VisualGraphModule`. `shapeInference.ts` is covered first.
 - **Legacy Project Migration**: Move top-level `models/` and `pipelines/` into `projetos/`.
 - **Electron Builder Packaging**: Windows/macOS/Linux installers (`electron-builder`) with optional bundled Python environment.
+- **SynthGraph redesign**: light shell, tokens and typography from `DESIGN.md`, without changing the then-current contracts.
 
 ## Handoff Notes
 

@@ -30,6 +30,8 @@ Desktop app, pt-BR UI, projects on the local filesystem. A project opens on its 
 - Projects are human-readable JSON folders; no database
 - PyTorch code is generated from the graph (`src/utils/pytorchCodegen.ts`)
 - Current scope excludes cloud sync, multi-user collaboration, hosted training and dataset labeling
+- Dataset strategy (ADR-0003): datasets are versioned artifacts with explicit schema; they can be imported, derived through high-level transformations, or produced by generator plugins. Domain generators (e.g. synthetic seismic volumes) live outside the core.
+- Verified status (2026-12-17): the "train (real PyTorch or simulation)" workflow above does **not** yet run end to end — see `docs/ROADMAP.md` "Verified state". The canvas and project shell work; the training path is Milestone 0 repair work.
 
 ## Brand Commitments
 

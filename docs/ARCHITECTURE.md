@@ -1,5 +1,7 @@
 # Architecture Reference
 
+> **Verified status (2026-12-17):** the layout below describes the intended architecture. Milestone 0 repairs have landed (training events broadcast to all windows via `electron/windowBroadcast.ts`; backend scripts resolved via `electron/backendPath.ts`; packaged flow windows load `dist/index.html`; probe-based Python detection) and backend integration tests pass, but the manual GUI smoke test is still pending — see `docs/ROADMAP.md` → "Verified state" before trusting any flow as runnable. Dataset versioning target: ADR-0003.
+
 ## Layers
 
 1. **Renderer (`src/`)**
