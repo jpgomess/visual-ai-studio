@@ -17,7 +17,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 TRAIN_PY = BACKEND_DIR / "train.py"
 
 
-def base_nodes(dataset_data):
+def base_nodes(dataset_data, output_units=2, epochs=2, learning_rate=0.01):
     return [
         {"id": "ds", "data": dataset_data},
         {
@@ -26,7 +26,7 @@ def base_nodes(dataset_data):
         },
         {
             "id": "out",
-            "data": {"kind": "output", "label": "Output", "units": 2, "activation": "none"},
+            "data": {"kind": "output", "label": "Output", "units": output_units, "activation": "none"},
         },
         {
             "id": "tr",
@@ -34,9 +34,9 @@ def base_nodes(dataset_data):
                 "kind": "trainer",
                 "label": "Trainer",
                 "optimizer": "adam",
-                "learningRate": 0.01,
+                "learningRate": learning_rate,
                 "scheduler": "none",
-                "epochs": 2,
+                "epochs": epochs,
                 "batchSize": 16,
                 "loss": "cross_entropy",
                 "earlyStoppingPatience": 0,
@@ -170,3 +170,31 @@ def test_inference_from_checkpoint(tmp_path):
     assert infer.returncode == 0, f"stderr: {infer.stderr}\nstdout: {infer.stdout}"
     result = json.loads(infer.stdout)
     assert len(result["predictions"]) == 2
+
+
+def test_iris_fixture_trains(tmp_path):
+    """The manual GUI smoke-test fixture must train well above chance (1/3)."""
+    iris_csv = BACKEND_DIR.parent / "examples" / "iris-classification" / "iris.csv"
+    assert iris_csv.exists()
+
+    nodes = base_nodes(
+        {
+            "kind": "dataset",
+            "label": "Dataset",
+            "sourceType": "csv",
+            "filePath": str(iris_csv),
+            "targetColumn": "species",
+            "taskType": "classification",
+            "trainSplit": 0.8,
+            "imageSize": 64,
+            "numFeatures": 4,
+            "numClasses": 3,
+        },
+        output_units=3,
+        epochs=30,
+        learning_rate=0.01,
+    )
+    proc, events, output_dir = run_training(tmp_path, nodes)
+    assert_trained(proc, events, output_dir)
+    done = [e for e in events if e.get("type") == "done"][0]
+    assert done["finalAccuracy"] >= 0.85
