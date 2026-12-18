@@ -1,4 +1,5 @@
 import type { FlowEdge, FlowNode } from '../types/pipeline';
+import { effectiveGraph, enabledPredecessors, isNodeEnabled } from './effectiveGraph';
 
 export interface NodeShapeInfo {
   shape: number[] | null;
@@ -19,7 +20,7 @@ export function formatShape(shape: number[] | null): string {
   return `[B, ${shape.join(', ')}]`;
 }
 
-export function inferFlowShapes(
+function inferShapesForEnabledGraph(
   nodes: FlowNode[],
   edges: FlowEdge[],
 ): Record<string, NodeShapeInfo> {
@@ -194,6 +195,33 @@ export function inferFlowShapes(
         error: 'Ciclo detectado no grafo',
       };
     }
+  }
+
+  return result;
+}
+
+/**
+ * Shape inference over the effective graph: disabled nodes are bypassed
+ * (predecessors feed successors directly) and only report the shape they
+ * pass through.
+ */
+export function inferFlowShapes(
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+): Record<string, NodeShapeInfo> {
+  const eff = effectiveGraph(nodes, edges);
+  const effEdges: FlowEdge[] = eff.edges.map((e, i) => ({ id: `eff-${i}`, ...e }));
+  const result = inferShapesForEnabledGraph(eff.nodes, effEdges);
+
+  for (const n of nodes) {
+    if (isNodeEnabled(n.data)) continue;
+    const preds = enabledPredecessors(n.id, nodes, edges).filter((p) => result[p]);
+    const shape = preds.length > 0 ? result[preds[0]].shape : null;
+    result[n.id] = {
+      shape,
+      label: formatShape(shape),
+      error: shape ? undefined : 'Nó desabilitado sem predecessor habilitado',
+    };
   }
 
   return result;

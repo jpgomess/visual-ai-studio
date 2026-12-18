@@ -52,9 +52,54 @@ def get_activation(name: str) -> nn.Module | None:
     return mapping.get(name)
 
 
+def effective_graph(nodes: list[dict], edges: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Graph as executed: nodes with ``enabled: false`` are bypassed.
+
+    Enabled predecessors of a disabled node connect directly to its enabled
+    successors (transitively through consecutive disabled nodes), mirroring
+    ``src/utils/effectiveGraph.ts`` on the renderer side.
+    """
+    node_map = {n["id"]: n for n in nodes}
+    enabled_ids = {
+        n["id"] for n in nodes if n.get("data", {}).get("enabled", True) is not False
+    }
+    incoming: dict[str, list[str]] = defaultdict(list)
+    for e in edges:
+        if e["source"] in node_map and e["target"] in node_map:
+            incoming[e["target"]].append(e["source"])
+
+    def expand(src: str, visited: set[str]) -> list[str]:
+        if src in enabled_ids:
+            return [src]
+        if src in visited or src not in node_map:
+            return []
+        visited.add(src)
+        result: list[str] = []
+        for pred in incoming.get(src, []):
+            for expanded in expand(pred, visited):
+                if expanded not in result:
+                    result.append(expanded)
+        return result
+
+    eff_edges: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for e in edges:
+        if e["target"] not in enabled_ids or e["source"] not in node_map:
+            continue
+        for source in expand(e["source"], set()):
+            key = (source, e["target"])
+            if key not in seen:
+                seen.add(key)
+                eff_edges.append({"source": source, "target": e["target"]})
+
+    enabled_nodes = [n for n in nodes if n["id"] in enabled_ids]
+    return enabled_nodes, eff_edges
+
+
 class VisualGraphModule(nn.Module):
     def __init__(self, nodes: list[dict], edges: list[dict], resolved_models: dict):
         super().__init__()
+        nodes, edges = effective_graph(nodes, edges)
         self.ordered = topological_sort(nodes, edges)
         self.incoming: dict[str, list[str]] = defaultdict(list)
         for e in edges:
@@ -233,8 +278,7 @@ def main():
     with open(args.spec, "r", encoding="utf-8") as f:
         spec = json.load(f)
 
-    nodes = spec["nodes"]
-    edges = spec["edges"]
+    nodes, edges = effective_graph(spec["nodes"], spec["edges"])
     resolved_models = spec.get("resolvedModels", {})
 
     dataset_node = next((n["data"] for n in nodes if n["data"]["kind"] == "dataset"), None)
@@ -247,7 +291,7 @@ def main():
         raise ValueError("O pipeline precisa de um nó de Trainer.")
 
     has_conv = any(n["data"]["kind"] == "conv2d" for n in nodes) or any(
-        any(mn["data"]["kind"] == "conv2d" for mn in m["nodes"])
+        any(mn["data"]["kind"] == "conv2d" for mn in effective_graph(m["nodes"], m["edges"])[0])
         for m in resolved_models.values()
     )
 

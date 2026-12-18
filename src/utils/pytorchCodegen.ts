@@ -1,4 +1,11 @@
 import type { FlowDocument, FlowEdge, FlowNode } from '../types/pipeline';
+import { effectiveGraph } from './effectiveGraph';
+
+function toFlowEdges(
+  edges: ReturnType<typeof effectiveGraph<FlowNode, FlowEdge>>['edges'],
+): FlowEdge[] {
+  return edges.map((e, i) => ({ id: `eff-${i}`, source: e.source, target: e.target }));
+}
 
 function activationExpr(name: string): string | null {
   switch (name) {
@@ -54,10 +61,15 @@ export function generatePyTorchCode(
   flow: FlowDocument,
   resolvedModels: Record<string, FlowDocument> = {},
 ): string {
-  const ordered = topoSort(flow.nodes, flow.edges);
+  // Disabled nodes are bypassed: generated code wires enabled predecessors
+  // directly to enabled successors.
+  const effFlow = effectiveGraph(flow.nodes, flow.edges);
+  const effNodes = effFlow.nodes;
+  const effEdges = toFlowEdges(effFlow.edges);
+  const ordered = topoSort(effNodes, effEdges);
   const incoming = new Map<string, string[]>();
-  for (const n of flow.nodes) incoming.set(n.id, []);
-  for (const e of flow.edges) {
+  for (const n of effNodes) incoming.set(n.id, []);
+  for (const e of effEdges) {
     incoming.get(e.target)?.push(e.source);
   }
 
@@ -156,6 +168,9 @@ function emitDagModule(
   edges: FlowEdge[],
   modelClassNames: Map<string, string> = new Map(),
 ): string[] {
+  const eff = effectiveGraph(nodes, edges);
+  nodes = eff.nodes;
+  edges = toFlowEdges(eff.edges);
   const ordered = topoSort(nodes, edges);
   const incoming = new Map<string, string[]>();
   for (const n of nodes) incoming.set(n.id, []);

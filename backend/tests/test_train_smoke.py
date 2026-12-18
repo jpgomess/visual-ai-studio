@@ -46,8 +46,14 @@ def base_nodes(dataset_data, output_units=2, epochs=2, learning_rate=0.01):
     ]
 
 
-def run_training(tmp_path, nodes):
+def run_training(tmp_path, nodes, edges=None):
     output_dir = tmp_path / "run-out"
+    if edges is None:
+        edges = [
+            {"source": "ds", "target": "dense"},
+            {"source": "dense", "target": "out"},
+            {"source": "out", "target": "tr"},
+        ]
     spec = {
         "projectPath": str(tmp_path),
         "flowRelativePath": "projetos/test/jobs/smoke.train.vai.json",
@@ -55,11 +61,7 @@ def run_training(tmp_path, nodes):
         "runId": "run-test",
         "outputDir": str(output_dir),
         "nodes": nodes,
-        "edges": [
-            {"source": "ds", "target": "dense"},
-            {"source": "dense", "target": "out"},
-            {"source": "out", "target": "tr"},
-        ],
+        "edges": edges,
         "resolvedModels": {},
     }
     # Mirror electron/main.ts: pipeline.json is written inside the run dir.
@@ -198,3 +200,46 @@ def test_iris_fixture_trains(tmp_path):
     assert_trained(proc, events, output_dir)
     done = [e for e in events if e.get("type") == "done"][0]
     assert done["finalAccuracy"] >= 0.85
+
+
+def test_disabled_node_is_bypassed(tmp_path):
+    """enabled=false nodes are removed from training; preds feed successors."""
+    nodes = base_nodes(
+        {
+            "kind": "dataset",
+            "label": "Dataset",
+            "sourceType": "synthetic",
+            "filePath": "",
+            "targetColumn": "target",
+            "taskType": "classification",
+            "trainSplit": 0.8,
+            "imageSize": 64,
+            "numFeatures": 4,
+            "numClasses": 2,
+        }
+    )
+    nodes.insert(
+        2,
+        {
+            "id": "dense-off",
+            "data": {
+                "kind": "dense",
+                "label": "Dense (99)",
+                "units": 99,
+                "activation": "relu",
+                "dropout": 0,
+                "enabled": False,
+            },
+        },
+    )
+    edges = [
+        {"source": "ds", "target": "dense"},
+        {"source": "dense", "target": "dense-off"},
+        {"source": "dense-off", "target": "out"},
+        {"source": "out", "target": "tr"},
+    ]
+    proc, events, output_dir = run_training(tmp_path, nodes, edges)
+    assert_trained(proc, events, output_dir)
+
+    state = torch.load(output_dir / "best.pt", map_location="cpu")
+    assert not any("dense_off" in key for key in state)

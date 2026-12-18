@@ -87,17 +87,18 @@ export function PipelineNode({ data, selected }: NodeProps) {
   };
   const showTarget = nodeData.kind !== 'dataset' && nodeData.kind !== 'input';
   const sourceHandleCount = getSourceHandleCount(nodeData);
+  const displayTitle = nodeData.kind === 'replicate' ? 'Replicate' : nodeData.label;
 
   return (
     <div
-      className={`pipeline-node ${selected ? 'selected' : ''} ${nodeData._shapeError ? 'has-error' : ''}`}
+      className={`pipeline-node ${selected ? 'selected' : ''} ${nodeData._shapeError ? 'has-error' : ''} ${nodeData.enabled === false ? 'node-disabled' : ''}`}
       style={{ position: 'relative' }}
     >
       {showTarget && <Handle type="target" position={Position.Top} />}
       <div className="pipeline-node-header" style={{ background: nodeAccent(nodeData.kind) }}>
         <span className="pipeline-node-title">
           <NodeIcon kind={nodeData.kind} />
-          <span>{nodeData.label}</span>
+          <span>{displayTitle}</span>
         </span>
         <span className="pipeline-node-spec">{nodeSpec(nodeData)}</span>
       </div>
