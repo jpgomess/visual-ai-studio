@@ -1,13 +1,5 @@
 import { Download } from 'lucide-react';
-import type { TrainingEpochEvent } from '../types/pipeline';
-
-interface TrainingPanelProps {
-  isTraining: boolean;
-  epochs: TrainingEpochEvent[];
-  logs: string[];
-  exportedModelPath: string | null;
-  onExportModel: () => void;
-}
+import type { RunRecord, TrainingEpochEvent } from '../types/pipeline';
 
 function MiniChart({
   values,
@@ -65,13 +57,7 @@ function MiniChart({
   );
 }
 
-export function TrainingPanel({
-  isTraining,
-  epochs,
-  logs,
-  exportedModelPath,
-  onExportModel,
-}: TrainingPanelProps) {
+export function TrainingCurves({ epochs }: { epochs: TrainingEpochEvent[] }) {
   const latest = epochs[epochs.length - 1];
 
   return (
@@ -109,6 +95,105 @@ export function TrainingPanel({
         </div>
         <MiniChart values={epochs.map((e) => e.valAccuracy)} color="#2d7a5e" maxVal={1} />
       </div>
+    </div>
+  );
+}
+
+export function TrainingLogs({ logs }: { logs: string[] }) {
+  return (
+    <div>
+      <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Logs</div>
+      <div className="log-box">{logs.length === 0 ? 'Pronto para treinar.' : logs.join('\n')}</div>
+    </div>
+  );
+}
+
+export function RunCompareChart({
+  runs,
+  metric,
+}: {
+  runs: RunRecord[];
+  metric: 'valLoss' | 'valAccuracy';
+}) {
+  const colors = ['#00366f', '#2d7a5e', '#8c5000'];
+  const width = 400;
+  const height = 130;
+
+  const allVals = runs.flatMap((r) => r.epochs.map((e) => e[metric]));
+  if (allVals.length === 0) {
+    return (
+      <div
+        style={{
+          height,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'var(--bg)',
+          border: '1px solid var(--border)',
+          borderRadius: 8,
+          color: 'var(--muted)',
+          fontSize: 12,
+        }}
+      >
+        Selecione Runs para comparar
+      </div>
+    );
+  }
+
+  const max = metric === 'valAccuracy' ? 1 : Math.max(...allVals, 0.01);
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      style={{
+        width: '100%',
+        height,
+        background: 'var(--bg)',
+        border: '1px solid var(--border)',
+        borderRadius: 8,
+      }}
+    >
+      {runs.map((r, idx) => {
+        if (r.epochs.length < 2) return null;
+        const pts = r.epochs
+          .map((e, i) => {
+            const x = (i / (r.epochs.length - 1)) * (width - 16) + 8;
+            const y = height - Math.min(1, Math.max(0, e[metric] / max)) * (height - 16) - 8;
+            return `${x},${y}`;
+          })
+          .join(' ');
+        return (
+          <polyline
+            key={r.id}
+            fill="none"
+            stroke={colors[idx % colors.length]}
+            strokeWidth="2"
+            points={pts}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+interface TrainingPanelProps {
+  isTraining: boolean;
+  epochs: TrainingEpochEvent[];
+  logs: string[];
+  exportedModelPath: string | null;
+  onExportModel: () => void;
+}
+
+export function TrainingPanel({
+  isTraining,
+  epochs,
+  logs,
+  exportedModelPath,
+  onExportModel,
+}: TrainingPanelProps) {
+  return (
+    <div className="training-section">
+      <TrainingCurves epochs={epochs} />
 
       {exportedModelPath && !isTraining && (
         <button
@@ -121,12 +206,7 @@ export function TrainingPanel({
         </button>
       )}
 
-      <div>
-        <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Logs</div>
-        <div className="log-box">
-          {logs.length === 0 ? 'Pronto para treinar.' : logs.join('\n')}
-        </div>
-      </div>
+      <TrainingLogs logs={logs} />
     </div>
   );
 }

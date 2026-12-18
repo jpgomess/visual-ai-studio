@@ -12,7 +12,6 @@ import { FlowEditor, type EditorTab } from './components/FlowEditor';
 import { collectModelsFromTree } from './components/NodeInspector';
 import { ProjectHome } from './components/ProjectHome';
 import { ProjectHub } from './components/ProjectHub';
-import { RunsModal } from './components/RunsModal';
 import type {
   FlowDocument,
   FlowKind,
@@ -27,6 +26,7 @@ import type {
 import { generatePyTorchCode } from './utils/pytorchCodegen';
 import { inferFlowShapes } from './utils/shapeInference';
 import { canConnect, findFreeSourceHandle } from './utils/connectionValidation';
+import { effectiveGraph } from './utils/effectiveGraph';
 
 function createDefaultNodeData(
   kind: NodeKind,
@@ -102,7 +102,7 @@ function createDefaultNodeData(
         device: 'auto',
       };
     case 'replicate':
-      return { kind: 'replicate', label: 'Replicate (2×)', outputs: 2 };
+      return { kind: 'replicate', label: 'Replicate', outputs: 2 };
   }
 }
 
@@ -233,12 +233,6 @@ function FlowWindowView({
   const autosaveTimerRef = useRef<number | null>(null);
 
   const [isTraining, setIsTraining] = useState(false);
-  const [epochs, setEpochs] = useState<TrainingEpochEvent[]>([]);
-  const [logs, setLogs] = useState<string[]>([]);
-  const [exportedModelPath, setExportedModelPath] = useState<string | null>(null);
-  const [showRunsModal, setShowRunsModal] = useState(false);
-  const [runs, setRuns] = useState<RunRecord[]>([]);
-
   const activeRunRef = useRef<{
     runId: string;
     startedAt: number;
@@ -288,20 +282,16 @@ function FlowWindowView({
   }, [projectPath, flowRelativePath]);
 
   // Training events are broadcast to all windows; this view must listen in
-  // its own window or a job started here appears to do nothing.
+  // its own window to save the Run. Display (logs/curves) lives on the home.
   useEffect(() => {
     const unsub = window.electronAPI?.onTrainingEvent((event) => {
       if (event.type === 'epoch') {
-        setEpochs((prev) => [...prev, event]);
         activeRunRef.current?.epochs.push(event);
       } else if (event.type === 'log') {
-        setLogs((prev) => [...prev, event.message]);
         activeRunRef.current?.logs.push(event.message);
       } else if (event.type === 'done') {
         setIsTraining(false);
-        setExportedModelPath(event.bestCheckpointPath);
         const doneMsg = `Treinamento concluído! Acurácia: ${(event.finalAccuracy * 100).toFixed(1)}%`;
-        setLogs((prev) => [...prev, doneMsg]);
 
         const cur = activeRunRef.current;
         if (cur && window.electronAPI) {
@@ -339,7 +329,6 @@ function FlowWindowView({
         }
       } else if (event.type === 'error') {
         setIsTraining(false);
-        setLogs((prev) => [...prev, `ERRO: ${event.message}`]);
       }
     });
     return () => unsub?.();
@@ -531,9 +520,6 @@ function FlowWindowView({
   const handleStartTraining = async () => {
     const resolvedModels = await resolveModelsForFlow();
     const runId = `run-${Date.now()}`;
-    setEpochs([]);
-    setLogs([]);
-    setExportedModelPath(null);
     setIsTraining(true);
 
     activeRunRef.current = {
@@ -556,10 +542,11 @@ function FlowWindowView({
       }
     > = {};
     for (const [k, v] of Object.entries(resolvedModels)) {
+      const effModel = effectiveGraph(v.nodes, v.edges);
       resolvedSpecModels[k] = {
         name: v.name,
-        nodes: v.nodes.map((n) => ({ id: n.id, data: n.data })),
-        edges: v.edges.map((e) => ({ source: e.source, target: e.target })),
+        nodes: effModel.nodes.map((n) => ({ id: n.id, data: n.data })),
+        edges: effModel.edges.map((e) => ({ source: e.source, target: e.target })),
       };
     }
 
@@ -569,8 +556,11 @@ function FlowWindowView({
       flowName: flowDoc?.name ?? 'Fluxo',
       runId,
       outputDir: '',
-      nodes: nodes.map((n) => ({ id: n.id, data: n.data })),
-      edges: edges.map((e) => ({ source: e.source, target: e.target })),
+      nodes: effectiveGraph(nodes, edges).nodes.map((n) => ({ id: n.id, data: n.data })),
+      edges: effectiveGraph(nodes, edges).edges.map((e) => ({
+        source: e.source,
+        target: e.target,
+      })),
       resolvedModels: resolvedSpecModels,
     });
   };
@@ -700,68 +690,37 @@ function FlowWindowView({
     return null;
   }
 
-  const currentDocForCode: FlowDocument = {
-    ...flowDoc,
-    nodes: serializeFlowNodes(nodes),
-    edges: serializeFlowEdges(edges),
-  };
-  const generatedCodePreview = generatePyTorchCode(currentDocForCode, {});
-
-  const openRunsModal = async () => {
-    if (window.electronAPI) {
-      const list = await window.electronAPI.listRuns(projectPath, flowRelativePath);
-      setRuns(list);
-    }
-    setShowRunsModal(true);
-  };
-
   return (
-    <>
-      <FlowEditor
-        projectName={flowDoc.name}
-        tabs={[{ relativePath: flowRelativePath, doc: flowDoc }]}
-        activeTabPath={flowRelativePath}
-        nodes={decoratedNodes}
-        edges={edges}
-        availableModels={[]}
-        pythonStatus={null}
-        isTraining={isTraining}
-        epochs={epochs}
-        logs={logs}
-        exportedModelPath={exportedModelPath}
-        onBackToHome={async () => {
-          await flushAutosave();
-          onClose();
-        }}
-        onSelectTab={() => {}}
-        onCloseTab={onClose}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onAddNode={addNode}
-        onPasteNodes={addPastedNodes}
-        onUpdateNodeData={updateNodeData}
-        onDeleteNode={deleteNode}
-        onSetSelection={(ids) => setSelectedNodeIds(ids)}
-        onOpenModelRef={(rel) =>
-          window.electronAPI?.openFlowWindow(projectPath, rel, 'Modelo Referenciado')
-        }
-        onExportPy={handleExportPy}
-        onOpenRunsModal={() => void openRunsModal()}
-        onStartTraining={handleStartTraining}
-        onStopTraining={handleStopTraining}
-        onExportModel={() => {}}
-      />
-      {showRunsModal && (
-        <RunsModal
-          runs={runs}
-          generatedCode={generatedCodePreview}
-          onClose={() => setShowRunsModal(false)}
-          onExportCode={handleExportPy}
-          onExportCheckpoint={(ckpt) => window.electronAPI?.saveModelFile(ckpt)}
-        />
-      )}
-    </>
+    <FlowEditor
+      projectName={flowDoc.name}
+      tabs={[{ relativePath: flowRelativePath, doc: flowDoc }]}
+      activeTabPath={flowRelativePath}
+      nodes={decoratedNodes}
+      edges={edges}
+      availableModels={[]}
+      pythonStatus={null}
+      isTraining={isTraining}
+      onBackToHome={async () => {
+        await flushAutosave();
+        onClose();
+      }}
+      onSelectTab={() => {}}
+      onCloseTab={onClose}
+      onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
+      onConnect={onConnect}
+      onAddNode={addNode}
+      onPasteNodes={addPastedNodes}
+      onUpdateNodeData={updateNodeData}
+      onDeleteNode={deleteNode}
+      onSetSelection={(ids) => setSelectedNodeIds(ids)}
+      onOpenModelRef={(rel) =>
+        window.electronAPI?.openFlowWindow(projectPath, rel, 'Modelo Referenciado')
+      }
+      onExportPy={handleExportPy}
+      onStartTraining={handleStartTraining}
+      onStopTraining={handleStopTraining}
+    />
   );
 }
 
@@ -775,7 +734,6 @@ export default function App() {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activeTabPath, setActiveTabPath] = useState<string | null>(null);
   const [runs, setRuns] = useState<RunRecord[]>([]);
-  const [showRunsModal, setShowRunsModal] = useState(false);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<PipelineNodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -787,7 +745,6 @@ export default function App() {
   const [isTraining, setIsTraining] = useState(false);
   const [epochs, setEpochs] = useState<TrainingEpochEvent[]>([]);
   const [logs, setLogs] = useState<string[]>([]);
-  const [exportedModelPath, setExportedModelPath] = useState<string | null>(null);
 
   const activeRunRef = useRef<{
     runId: string;
@@ -811,6 +768,9 @@ export default function App() {
     window.electronAPI?.checkPython().then(setPythonStatus);
     const unsub = window.electronAPI?.onTrainingEvent((event) => {
       if (event.type === 'epoch') {
+        // Training may have been started from a flow window; reflect the
+        // live state here so the home detail panel streams logs/curves.
+        setIsTraining(true);
         setEpochs((prev) => [...prev, event]);
         activeRunRef.current?.epochs.push(event);
       } else if (event.type === 'log') {
@@ -818,7 +778,6 @@ export default function App() {
         activeRunRef.current?.logs.push(event.message);
       } else if (event.type === 'done') {
         setIsTraining(false);
-        setExportedModelPath(event.bestCheckpointPath);
         const doneMsg = `Treinamento concluído! Acurácia: ${(event.finalAccuracy * 100).toFixed(1)}%`;
         setLogs((prev) => [...prev, doneMsg]);
 
@@ -1281,7 +1240,6 @@ export default function App() {
     const runId = `run-${Date.now()}`;
     setEpochs([]);
     setLogs([]);
-    setExportedModelPath(null);
     setIsTraining(true);
 
     activeRunRef.current = {
@@ -1304,10 +1262,11 @@ export default function App() {
       }
     > = {};
     for (const [k, v] of Object.entries(resolvedModels)) {
+      const effModel = effectiveGraph(v.nodes, v.edges);
       resolvedSpecModels[k] = {
         name: v.name,
-        nodes: v.nodes.map((n) => ({ id: n.id, data: n.data })),
-        edges: v.edges.map((e) => ({ source: e.source, target: e.target })),
+        nodes: effModel.nodes.map((n) => ({ id: n.id, data: n.data })),
+        edges: effModel.edges.map((e) => ({ source: e.source, target: e.target })),
       };
     }
 
@@ -1317,8 +1276,11 @@ export default function App() {
       flowName: activeTab.doc.name,
       runId,
       outputDir: '',
-      nodes: nodes.map((n) => ({ id: n.id, data: n.data })),
-      edges: edges.map((e) => ({ source: e.source, target: e.target })),
+      nodes: effectiveGraph(nodes, edges).nodes.map((n) => ({ id: n.id, data: n.data })),
+      edges: effectiveGraph(nodes, edges).edges.map((e) => ({
+        source: e.source,
+        target: e.target,
+      })),
       resolvedModels: resolvedSpecModels,
     });
   };
@@ -1339,16 +1301,6 @@ export default function App() {
     const code = generatePyTorchCode(currentDoc, resolved);
     await window.electronAPI?.savePythonFile(`${activeTab.doc.name}.py`, code);
   };
-
-  const generatedCode = useMemo(() => {
-    if (!activeTab) return '';
-    const currentDoc: FlowDocument = {
-      ...activeTab.doc,
-      nodes: serializeFlowNodes(nodes),
-      edges: serializeFlowEdges(edges),
-    };
-    return generatePyTorchCode(currentDoc, {});
-  }, [activeTab, edges, nodes]);
 
   // Render Flow Window
   if (isFlowWindow && flowWindowParams) {
@@ -1373,6 +1325,9 @@ export default function App() {
           tree={tree}
           runs={runs}
           pythonStatus={pythonStatus}
+          isTraining={isTraining}
+          liveEpochs={epochs}
+          liveLogs={logs}
           onBackToWelcome={() => setProject(null)}
           onOpenFlow={openFlowInNewWindow}
           onCreateFlow={handleCreateFlow}
@@ -1388,9 +1343,6 @@ export default function App() {
           availableModels={availableModels}
           pythonStatus={pythonStatus}
           isTraining={isTraining}
-          epochs={epochs}
-          logs={logs}
-          exportedModelPath={exportedModelPath}
           onBackToHome={async () => {
             await saveActiveTab();
             setViewMode('home');
@@ -1415,22 +1367,8 @@ export default function App() {
             openFlowInNewWindow(rel, model?.name ?? 'Modelo Referenciado');
           }}
           onExportPy={handleExportPy}
-          onOpenRunsModal={() => setShowRunsModal(true)}
           onStartTraining={handleStartTraining}
           onStopTraining={handleStopTraining}
-          onExportModel={() => {
-            if (exportedModelPath) window.electronAPI?.saveModelFile(exportedModelPath);
-          }}
-        />
-      )}
-
-      {showRunsModal && (
-        <RunsModal
-          runs={runs}
-          generatedCode={generatedCode}
-          onClose={() => setShowRunsModal(false)}
-          onExportCode={handleExportPy}
-          onExportCheckpoint={(ckpt) => window.electronAPI?.saveModelFile(ckpt)}
         />
       )}
     </>

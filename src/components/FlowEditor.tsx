@@ -26,7 +26,6 @@ import {
   Boxes,
   Code2,
   GitBranch,
-  History,
   Maximize2,
   Play,
   Plus,
@@ -40,15 +39,9 @@ import { NodeInspector } from './NodeInspector';
 import { NodeIcon } from './NodeIcon';
 import { CATEGORY_DOT_COLORS } from './nodeVisuals';
 import { PipelineNode } from './PipelineNode';
-import { TrainingPanel } from './TrainingPanel';
 import { canConnect } from '../utils/connectionValidation';
-import type {
-  FlowDocument,
-  NodeKind,
-  PipelineNodeData,
-  PythonStatus,
-  TrainingEpochEvent,
-} from '../types/pipeline';
+import { useResizableWidth } from '../hooks/useResizableWidth';
+import type { FlowDocument, NodeKind, PipelineNodeData, PythonStatus } from '../types/pipeline';
 
 const nodeTypes = { pipeline: PipelineNode };
 
@@ -193,9 +186,6 @@ interface FlowEditorProps {
   availableModels: Array<{ name: string; relativePath: string }>;
   pythonStatus: PythonStatus | null;
   isTraining: boolean;
-  epochs: TrainingEpochEvent[];
-  logs: string[];
-  exportedModelPath: string | null;
   onBackToHome: () => void;
   onSelectTab: (relPath: string) => void;
   onCloseTab: (relPath: string) => void;
@@ -225,10 +215,8 @@ interface FlowEditorProps {
   onSetSelection: (ids: string[]) => void;
   onOpenModelRef: (relativePath: string) => void;
   onExportPy: () => void;
-  onOpenRunsModal: () => void;
   onStartTraining: () => void;
   onStopTraining: () => void;
-  onExportModel: () => void;
 }
 
 export function FlowEditor({
@@ -240,9 +228,6 @@ export function FlowEditor({
   availableModels,
   pythonStatus,
   isTraining,
-  epochs,
-  logs,
-  exportedModelPath,
   onBackToHome,
   onSelectTab,
   onCloseTab,
@@ -255,10 +240,8 @@ export function FlowEditor({
   onDeleteNode,
   onOpenModelRef,
   onExportPy,
-  onOpenRunsModal,
   onStartTraining,
   onStopTraining,
-  onExportModel,
 }: FlowEditorProps) {
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<
@@ -266,8 +249,19 @@ export function FlowEditor({
     Edge
   > | null>(null);
   const [catalogTab, setCatalogTab] = useState<'modules' | 'models'>('modules');
+  const [leftSidebarWidth, handleLeftResize] = useResizableWidth(
+    'visual-ai:canvas-left-width',
+    256,
+    180,
+    640,
+  );
+  const [rightSidebarWidth, handleRightResize] = useResizableWidth(
+    'visual-ai:canvas-right-width',
+    320,
+    240,
+    560,
+  );
   const [filterText, setFilterText] = useState('');
-  const [enabledByPath, setEnabledByPath] = useState<Record<string, boolean>>({});
   const canvasWrapRef = useRef<HTMLDivElement>(null);
 
   // Center of the currently visible (zoomed/panned) canvas area, in flow
@@ -288,18 +282,6 @@ export function FlowEditor({
   }, [flowInstance]);
 
   const activeTab = tabs.find((t) => t.relativePath === activeTabPath) ?? tabs[0];
-  const enabled = enabledByPath[activeTabPath] ?? true;
-
-  // Auto-open the training panel when a run starts or first epochs arrive:
-  // logs/epochs live in a collapsible section, and a short run finishes
-  // before the user finds it. The user can still collapse it manually.
-  const trainingDetailsRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (isTraining || epochs.length > 0) {
-      if (trainingDetailsRef.current) trainingDetailsRef.current.open = true;
-    }
-  }, [isTraining, epochs.length]);
-
   // Handle multi-selection from ReactFlow
   const onSelectionChange = useCallback((params: OnSelectionChangeParams) => {
     setSelectedNodeIds(params.nodes.map((n) => n.id));
@@ -501,6 +483,10 @@ export function FlowEditor({
     [nodes, selectedNodeIds],
   );
 
+  // The inspector sidebar only exists for a single-node selection: with
+  // none or multiple nodes selected it is unmounted and the canvas expands.
+  const showRightSidebar = selectedNodeIds.length === 1 && selectedNode !== null;
+
   const trainerNode = useMemo(() => nodes.find((n) => n.data.kind === 'trainer') ?? null, [nodes]);
   const trainer = trainerNode?.data.kind === 'trainer' ? trainerNode.data : null;
 
@@ -563,13 +549,9 @@ export function FlowEditor({
             <Code2 size={13} />
             Exportar .py
           </button>
-          <button className="btn" onClick={onOpenRunsModal}>
-            <History size={13} />
-            Runs
-          </button>
           {activeTab?.doc.kind === 'training' &&
             (!isTraining ? (
-              <button className="btn btn-primary" onClick={onStartTraining} disabled={!enabled}>
+              <button className="btn btn-primary" onClick={onStartTraining}>
                 <Play size={13} />
                 Executar Treino
               </button>
@@ -615,7 +597,14 @@ export function FlowEditor({
         ))}
       </div>
 
-      <div className="workspace">
+      <div
+        className="workspace"
+        style={{
+          gridTemplateColumns: showRightSidebar
+            ? `${leftSidebarWidth}px minmax(0, 1fr) ${rightSidebarWidth}px`
+            : `${leftSidebarWidth}px minmax(0, 1fr) 0px`,
+        }}
+      >
         <aside className="sidebar-left" aria-label="Biblioteca de componentes">
           <div className="sidebar-head">
             <h2 className="sidebar-label">Componentes</h2>
@@ -732,6 +721,16 @@ export function FlowEditor({
               </section>
             )}
           </div>
+          <div
+            className="panel-resize-handle"
+            style={{ right: 0 }}
+            onPointerDown={handleLeftResize(1)}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Arraste para redimensionar a biblioteca de componentes"
+            aria-valuenow={Math.round(leftSidebarWidth)}
+            title="Arraste para redimensionar"
+          />
         </aside>
 
         <main className="canvas-wrap">
@@ -821,163 +820,171 @@ export function FlowEditor({
           </div>
         </main>
 
-        <aside className="sidebar-right" aria-label="Inspetor do job">
-          <div className="flow-level-section">
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                marginBottom: 10,
-              }}
-            >
-              <h2 className="sidebar-label">Parâmetros do Fluxo</h2>
-              <label className="toggle-row">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) =>
-                    setEnabledByPath((prev) => ({ ...prev, [activeTabPath]: e.target.checked }))
-                  }
-                />
-                <span>Habilitado</span>
-              </label>
-            </div>
-
-            <div className="flow-level-grid">
-              <div>
-                <span>Fluxo</span>
-                <strong>{activeTab?.doc.name ?? '—'}</strong>
-              </div>
-              <div>
-                <span>Tipo</span>
-                <strong>{activeTab?.doc.kind === 'model' ? 'Arquitetura' : 'Treino'}</strong>
-              </div>
-              <div>
-                <span>Nós</span>
-                <strong>{nodes.length}</strong>
-              </div>
-              <div>
-                <span>Conexões</span>
-                <strong>{edges.length}</strong>
-              </div>
-            </div>
-
-            {trainer ? (
-              <button
-                className="btn"
-                style={{ width: '100%', justifyContent: 'space-between', marginTop: 10 }}
-                onClick={() => setSelectedNodeIds([trainerNode!.id])}
-                title="Selecionar o nó Trainer no canvas"
+        {showRightSidebar && (
+          <aside className="sidebar-right" aria-label="Inspetor do job">
+            <div className="flow-level-section">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginBottom: 10,
+                }}
               >
-                <span>Trainer</span>
-                <span className="mono" style={{ fontSize: 10, color: 'var(--muted)' }}>
-                  {trainer.epochs} ép. · bs {trainer.batchSize} · {trainer.optimizer}
-                </span>
-              </button>
-            ) : activeTab?.doc.kind === 'training' ? (
-              <p className="flow-level-note">Sem nó Trainer: adicione um para configurar o job.</p>
-            ) : null}
-          </div>
-
-          <div className="sidebar-right-scroll">
-            <NodeInspector
-              node={selectedNode}
-              availableModels={availableModels}
-              onChange={onUpdateNodeData}
-              onDelete={(id) => {
-                onDeleteNode(id);
-                if (selectedNodeIds.includes(id)) {
-                  setSelectedNodeIds((prev) => prev.filter((nid) => nid !== id));
-                }
-              }}
-            />
-
-            <div className="node-docs-section">
-              <div className="sidebar-title">
-                <BookOpen size={12} />
-                Instruções &amp; Documentação
+                <h2 className="sidebar-label">Parâmetros do Fluxo</h2>
+                <label
+                  className="toggle-row"
+                  title="Desabilitar ignora o nó no treino/código (bypass)"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedNode ? selectedNode.data.enabled !== false : false}
+                    disabled={!selectedNode}
+                    onChange={(e) =>
+                      selectedNode &&
+                      onUpdateNodeData(selectedNode.id, { enabled: e.target.checked })
+                    }
+                  />
+                  <span>Habilitado</span>
+                </label>
               </div>
-              {selectedDoc ? (
-                <div style={{ fontSize: 12, lineHeight: 1.5 }}>
-                  <strong style={{ display: 'block', marginBottom: 4 }}>{selectedDoc.title}</strong>
-                  <p style={{ margin: 0 }}>{selectedDoc.summary}</p>
-                  <div className="tip-card">
-                    <span>Dica de pesquisa</span>
-                    {selectedDoc.shapeTip}
-                  </div>
+
+              <div className="flow-level-grid">
+                <div>
+                  <span>Fluxo</span>
+                  <strong>{activeTab?.doc.name ?? '—'}</strong>
                 </div>
-              ) : (
-                <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
-                  Selecione um nó no canvas para ver os parâmetros e a documentação técnica PyTorch.
+                <div>
+                  <span>Tipo</span>
+                  <strong>{activeTab?.doc.kind === 'model' ? 'Arquitetura' : 'Treino'}</strong>
+                </div>
+                <div>
+                  <span>Nós</span>
+                  <strong>{nodes.length}</strong>
+                </div>
+                <div>
+                  <span>Conexões</span>
+                  <strong>{edges.length}</strong>
+                </div>
+              </div>
+
+              {trainer ? (
+                <button
+                  className="btn"
+                  style={{ width: '100%', justifyContent: 'space-between', marginTop: 10 }}
+                  onClick={() => setSelectedNodeIds([trainerNode!.id])}
+                  title="Selecionar o nó Trainer no canvas"
+                >
+                  <span>Trainer</span>
+                  <span className="mono" style={{ fontSize: 10, color: 'var(--muted)' }}>
+                    {trainer.epochs} ép. · bs {trainer.batchSize} · {trainer.optimizer}
+                  </span>
+                </button>
+              ) : activeTab?.doc.kind === 'training' ? (
+                <p className="flow-level-note">
+                  Sem nó Trainer: adicione um para configurar o job.
                 </p>
-              )}
+              ) : null}
+            </div>
+
+            <div className="sidebar-right-scroll">
+              <NodeInspector
+                node={selectedNode}
+                availableModels={availableModels}
+                onChange={onUpdateNodeData}
+                onDelete={(id) => {
+                  onDeleteNode(id);
+                  if (selectedNodeIds.includes(id)) {
+                    setSelectedNodeIds((prev) => prev.filter((nid) => nid !== id));
+                  }
+                }}
+              />
+
+              <div className="node-docs-section">
+                <div className="sidebar-title">
+                  <BookOpen size={12} />
+                  Instruções &amp; Documentação
+                </div>
+                {selectedDoc ? (
+                  <div style={{ fontSize: 12, lineHeight: 1.5 }}>
+                    <strong style={{ display: 'block', marginBottom: 4 }}>
+                      {selectedDoc.title}
+                    </strong>
+                    <p style={{ margin: 0 }}>{selectedDoc.summary}</p>
+                    <div className="tip-card">
+                      <span>Dica de pesquisa</span>
+                      {selectedDoc.shapeTip}
+                    </div>
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)' }}>
+                    Selecione um nó no canvas para ver os parâmetros e a documentação técnica
+                    PyTorch.
+                  </p>
+                )}
+              </div>
             </div>
 
             {activeTab?.doc.kind === 'training' && (
-              <details className="training-collapsible" ref={trainingDetailsRef}>
-                <summary>Treinamento &amp; Métricas</summary>
-                <TrainingPanel
-                  isTraining={isTraining}
-                  epochs={epochs}
-                  logs={logs}
-                  exportedModelPath={exportedModelPath}
-                  onExportModel={onExportModel}
-                />
-              </details>
-            )}
-          </div>
-
-          {activeTab?.doc.kind === 'training' && (
-            <div className="job-options-section">
-              <div className="sidebar-title" style={{ marginBottom: 8 }}>
-                Opções do Job
-              </div>
-              {trainer ? (
-                <div className="flow-level-grid" style={{ marginBottom: 10 }}>
-                  <div>
-                    <span>Épocas</span>
-                    <strong>{trainer.epochs}</strong>
-                  </div>
-                  <div>
-                    <span>Batch</span>
-                    <strong>{trainer.batchSize}</strong>
-                  </div>
-                  <div>
-                    <span>LR</span>
-                    <strong>{trainer.learningRate}</strong>
-                  </div>
-                  <div>
-                    <span>Device</span>
-                    <strong>{trainer.device}</strong>
-                  </div>
+              <div className="job-options-section">
+                <div className="sidebar-title" style={{ marginBottom: 8 }}>
+                  Opções do Job
                 </div>
-              ) : null}
-              {!isTraining ? (
-                <button
-                  className="btn btn-primary"
-                  style={{ width: '100%' }}
-                  onClick={onStartTraining}
-                  disabled={!enabled}
-                  title={enabled ? 'Submeter este job para treino' : 'Fluxo desabilitado'}
-                >
-                  <Play size={13} />
-                  Submeter
-                </button>
-              ) : (
-                <button
-                  className="btn btn-danger"
-                  style={{ width: '100%' }}
-                  onClick={onStopTraining}
-                >
-                  <Square size={13} />
-                  Parar Treinamento
-                </button>
-              )}
-            </div>
-          )}
-        </aside>
+                {trainer ? (
+                  <div className="flow-level-grid" style={{ marginBottom: 10 }}>
+                    <div>
+                      <span>Épocas</span>
+                      <strong>{trainer.epochs}</strong>
+                    </div>
+                    <div>
+                      <span>Batch</span>
+                      <strong>{trainer.batchSize}</strong>
+                    </div>
+                    <div>
+                      <span>LR</span>
+                      <strong>{trainer.learningRate}</strong>
+                    </div>
+                    <div>
+                      <span>Device</span>
+                      <strong>{trainer.device}</strong>
+                    </div>
+                  </div>
+                ) : null}
+                {!isTraining ? (
+                  <button
+                    className="btn btn-primary"
+                    style={{ width: '100%' }}
+                    onClick={onStartTraining}
+                    title="Submeter este job para treino"
+                  >
+                    <Play size={13} />
+                    Submeter
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-danger"
+                    style={{ width: '100%' }}
+                    onClick={onStopTraining}
+                  >
+                    <Square size={13} />
+                    Parar Treinamento
+                  </button>
+                )}
+              </div>
+            )}
+            <div
+              className="panel-resize-handle"
+              style={{ left: 0 }}
+              onPointerDown={handleRightResize(-1)}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Arraste para redimensionar o inspetor"
+              aria-valuenow={Math.round(rightSidebarWidth)}
+              title="Arraste para redimensionar"
+            />
+          </aside>
+        )}
       </div>
 
       {contextMenu && (

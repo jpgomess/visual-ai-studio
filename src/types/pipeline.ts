@@ -125,7 +125,7 @@ export interface ReplicateNodeData extends Record<string, unknown> {
   outputs: number; // number of output handles (1-8)
 }
 
-export type PipelineNodeData =
+export type PipelineNodeData = (
   | InputNodeData
   | DatasetNodeData
   | PreprocessNodeData
@@ -139,7 +139,16 @@ export type PipelineNodeData =
   | OutputNodeData
   | ModelRefNodeData
   | TrainerNodeData
-  | ReplicateNodeData;
+  | ReplicateNodeData
+) & {
+  /**
+   * Disabled nodes stay visible (dimmed) and keep their edges in the canvas,
+   * but are bypassed in shape inference, codegen and training specs:
+   * enabled predecessors connect directly to enabled successors.
+   * ADR/workflow: see `src/utils/effectiveGraph.ts`.
+   */
+  enabled?: boolean;
+};
 
 export interface FlowNode {
   id: string;

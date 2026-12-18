@@ -7,10 +7,10 @@
 1. **Renderer (`src/`)**
    - `src/App.tsx`: Studio shell and orchestration. Owns project state, tabs, canvas state, run lifecycle and the switch between project home and flow editor.
    - `src/components/ProjectHub.tsx`: Recent-project welcome screen (open, create, demo mode).
-   - `src/components/ProjectHome.tsx`: Project home — 256 px project sidebar with the `Projetos` tree, Jobs / Modelos / Datasets area tabs, detail panel, selection-scoped run table and the create/edit modals.
+   - `src/components/ProjectHome.tsx`: Project home — 256 px project sidebar with the `Projetos` tree, Jobs / Modelos / Datasets area tabs, summary cards, jobs table and, below it, a selection-scoped job detail panel (Info / Logs / Curvas / Runs / Inferência tabs). Job statistics, run history and inference live here; the job canvas is parameterization plus execute/stop only.
    - `src/components/FlowEditor.tsx`: Job canvas — command bar with the flow mode tabs, component library, React Flow canvas, node inspector and training panel for an open flow.
    - `src/components/NodeInspector.tsx` & `PipelineNode.tsx`: Custom React Flow node with live shape badges and parameter forms for every node kind.
-   - `src/components/RunsModal.tsx`: Side-by-side run comparison charts, inference tester and `.py` code preview/export.
+   - `src/components/TrainingPanel.tsx` (`TrainingCurves` / `TrainingLogs` / `RunCompareChart`) and `src/components/InferenceTester.tsx`: curves, logs, run comparison and inference UI reused by the home job detail panel. (The former `RunsModal` was dissolved into these; `.py` export stays on the job canvas.)
    - `src/utils/shapeInference.ts`: Topological-sort tensor shape propagation (`[B, C, H, W]` / `[B, F]`) and mismatch detection.
    - `src/utils/pytorchCodegen.ts`: Converts a `FlowDocument` (and resolved `model_ref` subgraphs) into standalone PyTorch `nn.Module` + training scripts.
 
