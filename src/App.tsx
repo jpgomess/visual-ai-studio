@@ -134,10 +134,7 @@ function serializeFlowEdges(edges: Edge[]) {
   }));
 }
 
-function canvasSnapshot(
-  nodes: Node<PipelineNodeData>[],
-  edges: Edge[],
-): string {
+function canvasSnapshot(nodes: Node<PipelineNodeData>[], edges: Edge[]): string {
   return JSON.stringify({
     nodes: serializeFlowNodes(nodes),
     edges: serializeFlowEdges(edges),
@@ -288,6 +285,64 @@ function FlowWindowView({
     };
   }, [projectPath, flowRelativePath]);
 
+  // Training events are broadcast to all windows; this view must listen in
+  // its own window or a job started here appears to do nothing.
+  useEffect(() => {
+    const unsub = window.electronAPI?.onTrainingEvent((event) => {
+      if (event.type === 'epoch') {
+        setEpochs((prev) => [...prev, event]);
+        activeRunRef.current?.epochs.push(event);
+      } else if (event.type === 'log') {
+        setLogs((prev) => [...prev, event.message]);
+        activeRunRef.current?.logs.push(event.message);
+      } else if (event.type === 'done') {
+        setIsTraining(false);
+        setExportedModelPath(event.bestCheckpointPath);
+        const doneMsg = `Treinamento concluído! Acurácia: ${(event.finalAccuracy * 100).toFixed(1)}%`;
+        setLogs((prev) => [...prev, doneMsg]);
+
+        const cur = activeRunRef.current;
+        if (cur && window.electronAPI) {
+          cur.logs.push(doneMsg);
+          const record: RunRecord = {
+            id: cur.runId,
+            flowRelativePath: cur.flowRelativePath,
+            flowName: cur.flowName,
+            createdAt: new Date(cur.startedAt).toISOString(),
+            durationMs: Date.now() - cur.startedAt,
+            status: 'completed',
+            epochs: cur.epochs,
+            logs: cur.logs,
+            finalLoss: event.finalLoss,
+            finalAccuracy: event.finalAccuracy,
+            bestCheckpointPath: event.bestCheckpointPath,
+            lastCheckpointPath: event.lastCheckpointPath,
+            snapshot: {
+              nodes: cur.snapshotNodes.map((n) => ({
+                id: n.id,
+                type: 'pipeline',
+                position: n.position,
+                data: n.data,
+              })),
+              edges: cur.snapshotEdges.map((e) => ({
+                id: e.id,
+                source: e.source,
+                target: e.target,
+                animated: e.animated,
+              })),
+            },
+          };
+          void window.electronAPI.saveRun(projectPath, record);
+          activeRunRef.current = null;
+        }
+      } else if (event.type === 'error') {
+        setIsTraining(false);
+        setLogs((prev) => [...prev, `ERRO: ${event.message}`]);
+      }
+    });
+    return () => unsub?.();
+  }, [projectPath]);
+
   const shapeInfo = useMemo(
     () =>
       inferFlowShapes(
@@ -325,34 +380,34 @@ function FlowWindowView({
     selectedNodeIds?: string[],
     viewportCenter?: { x: number; y: number },
     onSetSelection?: (ids: string[]) => void,
-    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null
+    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null,
   ) => {
     const id = `n-${kind}-${Date.now()}`;
     const newNodeData = createDefaultNodeData(kind, presetModel);
-    
+
     // Calculate position based on selection and viewport
     let position = { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 };
     let anchorNode: Node<PipelineNodeData> | null = null;
-    
+
     if (selectedNodeIds && selectedNodeIds.length > 0) {
       // Find the "last" selected node (the one with no outgoing edges to other selected nodes)
       // or the one furthest down/right in the chain
       const selectedNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
       let targetNode = selectedNodes[0];
-      
+
       // Try to find the last node in a chain (no outgoing edges to other selected nodes)
       for (const node of selectedNodes) {
         const hasOutgoingToSelected = edges.some(
-          (e) => e.source === node.id && selectedNodeIds.includes(e.target)
+          (e) => e.source === node.id && selectedNodeIds.includes(e.target),
         );
         if (!hasOutgoingToSelected) {
           targetNode = node;
           break;
         }
       }
-      
+
       anchorNode = targetNode;
-      
+
       // Position below the target node, anchored to its bottom edge so
       // the link length is the same for every node height
       position = {
@@ -374,7 +429,7 @@ function FlowWindowView({
         y: viewportCenter.y - newNodeHeight / 2 + (Math.random() - 0.5) * 100,
       };
     }
-    
+
     const newNode: Node<PipelineNodeData> = {
       id,
       type: 'pipeline',
@@ -902,7 +957,10 @@ export default function App() {
     const serNodes = serializeFlowNodes(nodes);
     const serEdges = serializeFlowEdges(edges);
     const json = JSON.stringify({ nodes: serNodes, edges: serEdges });
-    if (lastSavedRef.current?.path === activeTab.relativePath && lastSavedRef.current.json === json) {
+    if (
+      lastSavedRef.current?.path === activeTab.relativePath &&
+      lastSavedRef.current.json === json
+    ) {
       return;
     }
     const updatedDoc: FlowDocument = {
@@ -944,7 +1002,10 @@ export default function App() {
   useEffect(() => {
     if (!activeTab || !project || !window.electronAPI) return;
     const json = canvasSnapshot(nodes, edges);
-    if (lastSavedRef.current?.path === activeTab.relativePath && lastSavedRef.current.json === json) {
+    if (
+      lastSavedRef.current?.path === activeTab.relativePath &&
+      lastSavedRef.current.json === json
+    ) {
       return;
     }
     autosaveTimerRef.current = window.setTimeout(() => {
@@ -1024,34 +1085,34 @@ export default function App() {
     selectedNodeIds?: string[],
     viewportCenter?: { x: number; y: number },
     onSetSelection?: (ids: string[]) => void,
-    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null
+    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null,
   ) => {
     const id = `n-${kind}-${Date.now()}`;
     const newNodeData = createDefaultNodeData(kind, presetModel);
-    
+
     // Calculate position based on selection and viewport
     let position = { x: 220 + Math.random() * 160, y: 120 + Math.random() * 140 };
     let anchorNode: Node<PipelineNodeData> | null = null;
-    
+
     if (selectedNodeIds && selectedNodeIds.length > 0) {
       // Find the "last" selected node (the one with no outgoing edges to other selected nodes)
       // or the one furthest down/right in the chain
       const selectedNodes = nodes.filter((n) => selectedNodeIds.includes(n.id));
       let targetNode = selectedNodes[0];
-      
+
       // Try to find the last node in a chain (no outgoing edges to other selected nodes)
       for (const node of selectedNodes) {
         const hasOutgoingToSelected = edges.some(
-          (e) => e.source === node.id && selectedNodeIds.includes(e.target)
+          (e) => e.source === node.id && selectedNodeIds.includes(e.target),
         );
         if (!hasOutgoingToSelected) {
           targetNode = node;
           break;
         }
       }
-      
+
       anchorNode = targetNode;
-      
+
       // Position below the target node, anchored to its bottom edge so
       // the link length is the same for every node height
       position = {
@@ -1073,7 +1134,7 @@ export default function App() {
         y: viewportCenter.y - newNodeHeight / 2 + (Math.random() - 0.5) * 100,
       };
     }
-    
+
     const newNode: Node<PipelineNodeData> = {
       id,
       type: 'pipeline',
