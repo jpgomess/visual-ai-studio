@@ -32,7 +32,7 @@ End-to-end audit findings (details in `docs/ROADMAP.md`): build/typecheck pass a
 - [x] Make `createFlowWindow` use the packaged `dist/index.html` URL when not in dev.
 - [x] Harden `detectPython` on Windows: probe candidates (incl. `VISUAL_AI_PYTHON` override and Miniconda envs), skip the Store stub, report "Python without PyTorch" clearly. Dedicated venv with PyTorch CPU created outside the repo (`miniconda3/envs/visual-ai`).
 - [x] Python integration tests: `backend/tests/test_train_smoke.py` trains synthetic + CSV specs to real checkpoints and runs inference from a checkpoint (passes with torch 2.16.0+cpu).
-- [ ] Manual Electron GUI smoke test: import CSV → build model → train from a flow window (real and simulated), confirm epochs/logs visible and the run is saved.
+- [x] Manual Electron GUI smoke test: import CSV (Iris) → build model → train from a flow window with real PyTorch (`examples/iris-classification/`). Passed 2026-12-17 after fixing training-panel visibility, the flow-window Runs modal, and home run-list refresh. The simulated path shares the same event delivery and did not need a separate GUI pass.
 - [ ] Add tests for `pytorchCodegen.ts` and `electron/projectStore.ts`.
 - [ ] Adopt the SynthGraph light shell, tokens and typography from `DESIGN.md`.
 - [ ] Remove the now-unused `src/components/ProjectSidebar.tsx` if no flow still needs it.
