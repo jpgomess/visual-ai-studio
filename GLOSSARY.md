@@ -26,7 +26,15 @@ An Architecture Flow listed in the **Models** area, or an imported/trained weigh
 
 ### Dataset
 
-A split-ready data source (`CSV`, `ImageFolder` or `Synthetic`) listed in the **Datasets** area with sample count, tensor shape, split ratio and size.
+A versioned, split-ready data artifact listed in the **Datasets** area. Per ADR-0003 it carries an explicit schema — sample shape, dtype, axis semantics, target specification, splits and statistics — plus its provenance (import, derivation or generation, with parameters and seed). Until that migration lands, a dataset exists only as fields on a `Dataset` node inside a Training Flow (path, source type, split), with no schema or version.
+
+### Dataset version
+
+An immutable identifier (`dataset@version` + fingerprint) referencing one exact dataset manifest and its data. Jobs and runs reference a version, never a bare file path, so a run keeps meaning the same data forever (ADR-0003).
+
+### Generator (plugin)
+
+A parameterized producer of datasets that declares typed parameters (bounds, defaults) and its output schema in a manifest; the app renders the parameter form and preview from it. Generators are plugins, not core features and not canvas nodes composed of array operations (ADR-0003). The seismic synthetic-volume generator is a future plugin and stress case, not part of the core.
 
 ### Job canvas (Canvas do Job)
 

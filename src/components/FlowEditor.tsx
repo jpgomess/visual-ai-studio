@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, useCallback, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   ReactFlow,
   Background,
@@ -201,7 +208,7 @@ interface FlowEditorProps {
     selectedNodeIds?: string[],
     viewportCenter?: { x: number; y: number },
     onSetSelection?: (ids: string[]) => void,
-    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null
+    flowInstance?: ReactFlowInstance<Node<PipelineNodeData>, Edge> | null,
   ) => void;
   onPasteNodes: (
     items: Array<{ data: PipelineNodeData; position: { x: number; y: number } }>,
@@ -282,6 +289,16 @@ export function FlowEditor({
 
   const activeTab = tabs.find((t) => t.relativePath === activeTabPath) ?? tabs[0];
   const enabled = enabledByPath[activeTabPath] ?? true;
+
+  // Auto-open the training panel when a run starts or first epochs arrive:
+  // logs/epochs live in a collapsible section, and a short run finishes
+  // before the user finds it. The user can still collapse it manually.
+  const trainingDetailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (isTraining || epochs.length > 0) {
+      if (trainingDetailsRef.current) trainingDetailsRef.current.open = true;
+    }
+  }, [isTraining, epochs.length]);
 
   // Handle multi-selection from ReactFlow
   const onSelectionChange = useCallback((params: OnSelectionChangeParams) => {
@@ -655,7 +672,14 @@ export function FlowEditor({
                         key={item.kind}
                         className="library-item"
                         onClick={() => {
-                          onAddNode(item.kind, undefined, selectedNodeIds, getViewportCenter(), setSelectedNodeIds, flowInstance);
+                          onAddNode(
+                            item.kind,
+                            undefined,
+                            selectedNodeIds,
+                            getViewportCenter(),
+                            setSelectedNodeIds,
+                            flowInstance,
+                          );
                         }}
                         title={`Adicionar ${item.label}`}
                       >
@@ -683,8 +707,15 @@ export function FlowEditor({
                       key={model.relativePath}
                       className="library-item"
                       onClick={() => {
-                          onAddNode('model_ref', model, selectedNodeIds, getViewportCenter(), setSelectedNodeIds, flowInstance);
-                        }}
+                        onAddNode(
+                          'model_ref',
+                          model,
+                          selectedNodeIds,
+                          getViewportCenter(),
+                          setSelectedNodeIds,
+                          flowInstance,
+                        );
+                      }}
                       disabled={activeTab?.doc.kind === 'model'}
                       title={
                         activeTab?.doc.kind === 'model'
@@ -749,7 +780,12 @@ export function FlowEditor({
               onSelectionChange={onSelectionChange}
               onNodeClick={(e, node) => {
                 // If clicking on a node that's already selected and no modifier key, select only this node
-                if (selectedNodeIds.includes(node.id) && !e.ctrlKey && !e.metaKey && selectedNodeIds.length > 1) {
+                if (
+                  selectedNodeIds.includes(node.id) &&
+                  !e.ctrlKey &&
+                  !e.metaKey &&
+                  selectedNodeIds.length > 1
+                ) {
                   setSelectedNodeIds([node.id]);
                 }
               }}
@@ -880,7 +916,7 @@ export function FlowEditor({
             </div>
 
             {activeTab?.doc.kind === 'training' && (
-              <details className="training-collapsible">
+              <details className="training-collapsible" ref={trainingDetailsRef}>
                 <summary>Treinamento &amp; Métricas</summary>
                 <TrainingPanel
                   isTraining={isTraining}
